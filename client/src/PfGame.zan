@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+
+namespace Pf;
+
+public class GEv {
+    public int kind; public double x; public double y; public int n;
+    public const int Jump = 1; public const int Land = 2; public const int Blink = 3; public const int Spring = 4;
+    public const int Pound = 5; public const int Refresh = 6; public const int Break = 7; public const int Die = 8;
+    public const int Shard = 9; public const int Star = 10; public const int Stomp = 11; public const int Slash = 12;
+    public const int Check = 13; public const int Goal = 14; public const int Respawn = 15; public const int Memory = 16;
+    public const int Flip = 17; public const int Switch = 18; public const int GateOpen = 19; public const int BossHit = 20;
+    public const int BossDown = 21; public const int BossShot = 22; public const int BossSlam = 23;
+}
+
+// 一关的进行状态
+public class Run {
+    public Level lv;
+    public Player p;
+    public Boss boss;
+    public double time;
+    public int deaths;
+    public int shards; public int stars; public int mems;
+    public int kills; public int stomps; public int slashes; public int chain; public int bestChain; public int blinksUsed;
+    public int check = -1;
+    public double respawnX; public double respawnY;
+    public double deadT;
+    public string dieWhy;
+    public double freeze;
+    public bool done; public double doneT;
+    public List<GEv> evs;
+    public double acc;
+    public double speed = 1.0;      // 辅助模式 0.75
+    // 追逐
+    public double wallX; public double wallDelay; public bool chaseOn;
+
+    public Run(Level lv) {
+        this.lv = lv;
+        this.p = new Player();
+        this.evs = new List<GEv>();
+        lv.Restore();
+        for (int i = 0; i < lv.pickups.Count; i = i + 1) { lv.pickups[i].got = false; }
+        for (int i = 0; i < lv.enemies.Count; i = i + 1) { lv.enemies[i].Reset(); }
+        this.respawnX = lv.startX; this.respawnY = lv.startY;
+        this.p.Spawn(lv.startX, lv.startY);
+        if (lv.boss >= 0) { this.boss = new Boss(lv.boss, lv); }
+        this.ResetChase();
+    }
+
+    void ResetChase() {
+        this.chaseOn = this.lv.chaseSpeed > 0;
+        this.wallX = this.respawnX - 460;
+        this.wallDelay = this.lv.chaseDelay;
+    }
+
+    public void Ev(int k, double x, double y, int n) { GEv e = new GEv(); e.kind = k; e.x = x; e.y = y; e.n = n; this.evs.Add(e); }
+
+    public void Update(PInput inp, double dt) {
+        this.acc = this.acc + dt * this.speed;
+        double step = 1.0 / 120.0;
+        int guard = 0;
+        while (this.acc >= step && guard < 12) {
+            this.acc = this.acc - step;
+            guard = guard + 1;
+            this.Tick(inp, step);
+            inp.ClearEdges();
+        }
+    }
+
+    public void Tick(PInput inp, double dt) {
+        if (this.done) { this.doneT = this.doneT + dt; this.lv.Advance(dt); return; }
+        if (this.freeze > 0) { this.freeze = this.freeze - dt; return; }
+        this.lv.Advance(dt);
+        if (this.deadT > 0) {
+            this.deadT = this.deadT - dt;
+            if (this.deadT <= 0) { this.Respawn(); }
+            return;
+        }
+        this.time = this.time + dt;
+        Player p = this.p;
+        p.Step(this.lv, inp, dt);
+        double pcx = p.x; double pcy = p.RealCY(this.lv);
+        if (p.evJump) { this.Ev(GEv.Jump, p.x, p.RealFeet(this.lv), 0); }
+        if (p.evLand) { this.Ev(GEv.Land, p.x, p.RealFeet(this.lv), (int)p.landSpeed); this.chain = 0; }
+        if (p.evBlink) { this.Ev(GEv.Blink, pcx, pcy, 0); this.blinksUsed = this.blinksUsed + 1; }
+        if (p.evSpring) { this.Ev(GEv.Spring, p.x, p.RealFeet(this.lv), 0); }
+        if (p.evPoundLand) { this.Ev(GEv.Pound, p.x, p.RealFeet(this.lv), 0); this.chain = 0; }
+        if (p.evRefresh) { this.Ev(GEv.Refresh, pcx, pcy, 0); }
+        if (p.evBreak) { this.Ev(GEv.Break, p.breakX * Tun.T + Tun.T / 2, p.breakY * Tun.T + Tun.T / 2, 0); }
+        if (p.evFlip) { this.Ev(GEv.Flip, pcx, pcy, p.flipped ? 1 : 0); }
+        if (p.evSwitch) { this.Ev(GEv.Switch, pcx, pcy, this.lv.sw); }
+        if (p.evGate) { this.Ev(GEv.GateOpen, pcx, pcy, 0); }
+        if (p.evDie) { this.Die(p.dieWhy); return; }
+
+        // 追逐：虚空之潮
+        if (this.chaseOn) {
+            if (this.wallDelay > 0) { this.wallDelay = this.wallDelay - dt; }
+            else {
+                double sp = this.lv.chaseSpeed;
+                if (p.x - this.wallX > 700) { sp = sp * 2.2; }    // 落后太远时追上来，保持压迫感
+                this.wallX = this.wallX + sp * dt;
+            }
+            if (p.L() < this.wallX) { this.Die("被虚空之潮吞没"); return; }
+        }
+
+        // 敌人
+        for (int i = 0; i < this.lv.enemies.Count; i = i + 1) {
+            Enemy e = this.lv.enemies[i];
+            if (!e.alive) { e.deadT = e.deadT + dt; continue; }
+            this.MoveEnemy(e, dt);
+            double ox = Math.Abs(e.x - pcx) - (e.W() + Tun.PW) / 2;
+            double oy = Math.Abs(e.y - pcy) - (e.H() + Tun.PH) / 2;
+            if (ox >= -2 || oy >= -2) { continue; }
+            if (p.Blinking()) { this.Kill(e, true); p.blinks = 1; continue; }
+            // 物理空间里判断"从上方"
+            double ey = p.MirY(this.lv, e.y);
+            bool fromAbove = p.vy > 0 && (p.y - ey) < e.H() * 0.5 + 4;
+            if (fromAbove && e.kind != 2) {
+                this.Kill(e, false);
+                p.vy = -(inp.jumpHeld ? Tun.StompHeldV : Tun.StompV);
+                if (p.pounding) { p.pounding = false; p.vy = -Tun.StompHeldV; }
+                p.jumping = inp.jumpHeld; p.blinks = 1; p.onGround = false; p.ride = -1;
+                continue;
+            }
+            this.Die(e.kind == 2 ? "棘球只能用跃迁斩" : "被敌人撞到");
+            return;
+        }
+        // 首领
+        if (this.boss != null) {
+            this.boss.Update(this, dt);
+            if (this.deadT > 0) { return; }
+        }
+        // 拾取
+        for (int i = 0; i < this.lv.pickups.Count; i = i + 1) {
+            Pickup k = this.lv.pickups[i];
+            if (k.got) { continue; }
+            if (Math.Abs(k.x - pcx) < 26 && Math.Abs(k.y - pcy) < 30) {
+                k.got = true;
+                if (k.kind == 0) { this.shards = this.shards + 1; this.Ev(GEv.Shard, k.x, k.y, this.shards); }
+                else if (k.kind == 1) { this.stars = this.stars + 1; this.Ev(GEv.Star, k.x, k.y, this.stars); this.freeze = 0.06; }
+                else { this.mems = this.mems + 1; this.Ev(GEv.Memory, k.x, k.y, this.mems); this.freeze = 0.08; }
+            }
+        }
+        // 信标（只在正常重力下点亮）
+        for (int i = 0; i < this.lv.checkX.Count; i = i + 1) {
+            if (i <= this.check || p.flipped) { continue; }
+            if (Math.Abs(this.lv.checkX[i] - p.x) < 30 && Math.Abs(this.lv.checkY[i] - p.y) < 60) {
+                this.check = i; this.respawnX = this.lv.checkX[i]; this.respawnY = this.lv.checkY[i];
+                this.Ev(GEv.Check, this.lv.checkX[i], this.lv.checkY[i], i);
+            }
+        }
+        // 终点
+        bool gateOpen = this.boss == null || this.boss.dead;
+        double feet = p.RealFeet(this.lv);
+        if (gateOpen && Math.Abs(this.lv.goalX - p.x) < 30 && Math.Abs(pcy - (this.lv.goalY - 50)) < 64) {
+            this.done = true; this.doneT = 0;
+            this.Ev(GEv.Goal, this.lv.goalX, this.lv.goalY - 50, 0);
+        }
+    }
+
+    public void Kill(Enemy e, bool slash) {
+        e.alive = false; e.deadT = 0;
+        this.kills = this.kills + 1;
+        if (slash) {
+            this.slashes = this.slashes + 1;
+            this.chain = this.chain + 1;
+            if (this.chain > this.bestChain) { this.bestChain = this.chain; }
+            this.freeze = 0.05 + Math.Min(0.05, this.chain * 0.01);
+            this.Ev(GEv.Slash, e.x, e.y, this.chain);
+        } else {
+            this.stomps = this.stomps + 1;
+            this.freeze = 0.035;
+            this.Ev(GEv.Stomp, e.x, e.y, e.kind);
+        }
+    }
+    public void ChainHit(double x, double y) {
+        this.chain = this.chain + 1;
+        if (this.chain > this.bestChain) { this.bestChain = this.chain; }
+    }
+
+    void MoveEnemy(Enemy e, double dt) {
+        e.t = e.t + dt;
+        if (e.kind == 1) { e.y = e.sy + Math.Sin(e.t * 2.4) * 22; return; }
+        if (e.kind == 3) {
+            // 锈蛛：倒挂在天花板上，玩家经过下方时落下，落地后像甲虫一样爬
+            if (e.vx == 0 && e.y < e.sy + 1) {
+                if (Math.Abs(this.p.x - e.x) < 70 && this.p.RealCY(this.lv) > e.y) { e.vx = 0.001; }
+                return;
+            }
+            if (Math.Abs(e.vx) < 1) {
+                e.y = e.y + 520 * dt;
+                int ty = (int)Math.Floor((e.y + e.H() / 2) / Tun.T);
+                int tx = (int)Math.Floor(e.x / Tun.T);
+                if (this.lv.SolidNow(this.lv.At(tx, ty)) || this.lv.At(tx, ty) == Level.OneWay) { e.y = ty * Tun.T - e.H() / 2; e.vx = this.p.x < e.x ? -80 : 80; }
+                if (e.y > this.lv.PixH() + 40) { e.alive = false; e.deadT = 9; }
+                return;
+            }
+        }
+        double nx = e.x + e.vx * dt;
+        double hw = e.W() / 2;
+        double front = e.vx > 0 ? nx + hw : nx - hw;
+        int tx2 = (int)Math.Floor(front / Tun.T);
+        int ty2 = (int)Math.Floor(e.y / Tun.T);
+        int below = (int)Math.Floor((e.y + e.H() / 2 + 4) / Tun.T);
+        int wall = this.lv.At(tx2, ty2);
+        int floor = this.lv.At(tx2, below);
+        bool blocked = this.lv.SolidNow(wall) || wall == Level.Phase || wall == Level.Spike || wall == Level.Lava;
+        bool hasFloor = this.lv.SolidNow(floor) || floor == Level.OneWay || floor == Level.Phase;
+        if (blocked || !hasFloor) { e.vx = -e.vx; } else { e.x = nx; }
+    }
+
+    public void Die(string why) {
+        if (this.deadT > 0 || this.done) { return; }
+        this.deaths = this.deaths + 1;
+        this.deadT = 0.75;
+        this.chain = 0;
+        this.dieWhy = why;
+        this.Ev(GEv.Die, this.p.x, this.p.RealCY(this.lv), 0);
+    }
+
+    void Respawn() {
+        this.p.Spawn(this.respawnX, this.respawnY);
+        for (int i = 0; i < this.lv.enemies.Count; i = i + 1) { this.lv.enemies[i].Reset(); }
+        this.lv.sw = 0; this.lv.gateT = 0;
+        if (this.boss != null && !this.boss.dead) { this.boss.SoftReset(this.lv); }
+        this.ResetChase();
+        this.Ev(GEv.Respawn, this.p.x, this.p.RealCY(this.lv), 0);
+    }
+
+    // 奖牌：0 金 1 银 2 铜
+    public static int Medal(double t, double par) {
+        if (t <= par) { return 0; }
+        if (t <= par * 1.35) { return 1; }
+        return 2;
+    }
+    public int Rank() {
+        double score = 0;
+        if (this.lv.shardTotal > 0) { score = score + 40.0 * this.shards / this.lv.shardTotal; } else { score = score + 40; }
+        if (this.lv.starTotal > 0) { score = score + 30.0 * this.stars / this.lv.starTotal; } else { score = score + 30; }
+        if (this.time <= this.lv.parTime) { score = score + 30; }
+        else if (this.time <= this.lv.parTime * 1.35) { score = score + 15; }
+        score = score - Math.Min(30, this.deaths * 4);
+        if (score >= 88) { return 0; }
+        if (score >= 65) { return 1; }
+        if (score >= 40) { return 2; }
+        return 3;
+    }
+    public int Score() {
+        int s = this.shards * 10 + this.stars * 100 + this.mems * 200 + this.kills * 25 + this.bestChain * 30;
+        double over = this.lv.parTime - this.time;
+        if (over > 0) { s = s + (int)(over * 20); }
+        s = s - this.deaths * 20;
+        return s < 0 ? 0 : s;
+    }
+}

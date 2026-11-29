@@ -1,0 +1,331 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+namespace Pf;
+
+public class Shot {
+    public int kind;          // 0 晶刺 1 地波 2 冰锥（下落）3 环形脉冲 4 横扫光束 5 虚空弹
+    public double x; public double y; public double vx; public double vy; public double r; public double life; public double warn;
+    public bool dead;
+}
+
+// 五位首领。共通规则：首领"破绽"期间可以踩头/下砸/跃迁斩；其余时间只能用跃迁穿过（无伤也不造成伤害），碰到即死。
+public class Boss {
+    public int type;
+    public string name; public string title;
+    public double x; public double y; public double w; public double h;
+    public double sx; public double sy;
+    public int hp; public int maxHp;
+    public int state; public double t; public double gt;
+    public bool vulnerable; public double hurtT; public bool dead; public double deadT;
+    public double vx; public double vy; public int dir = -1;
+    public List<Shot> shots;
+    public KRng rng;
+    public int eye;               // 吞光者：当前睁开的眼
+    public double aimX; public double aimY;
+
+    public Boss(int type, Level lv) {
+        this.type = type;
+        this.shots = new List<Shot>();
+        string[] names = new string[] { "苔甲巨像", "晶簇母巢", "霜翼", "反转之心", "吞光者" };
+        string[] titles = new string[] { "苔谷的守门者", "晶洞深处的孵化者", "霜原上空的猎手", "锈炉的心脏", "星海尽头的饥饿" };
+        int[] hps = new int[] { 3, 4, 4, 5, 6 };
+        this.name = names[type]; this.title = titles[type]; this.maxHp = hps[type];
+        this.Reset(lv);
+    }
+
+    public void Reset(Level lv) {
+        this.rng = new KRng(1234 + this.type * 77);
+        this.hp = this.maxHp;
+        this.SoftReset(lv);
+    }
+    // 玩家失误重生：首领回到起始位置，但血量保留（每次命中都算数）
+    public void SoftReset(Level lv) {
+        this.state = 0; this.t = 0; this.gt = 0; this.vulnerable = false; this.hurtT = 0;
+        this.shots.Clear(); this.eye = 0; this.vx = 0; this.vy = 0;
+        double W = lv.PixW(); double H = lv.PixH();
+        if (this.type == 0) { this.w = 120; this.h = 84; this.x = W - 260; this.y = 600 - this.h / 2; }
+        else if (this.type == 1) { this.w = 110; this.h = 96; this.x = W / 2; this.y = 170; }
+        else if (this.type == 2) { this.w = 110; this.h = 56; this.x = W / 2; this.y = 160; }
+        else if (this.type == 3) { this.w = 76; this.h = 76; this.x = W / 2; this.y = H / 2; }
+        else { this.w = 130; this.h = 300; this.x = W - 120; this.y = 380; }
+        this.sx = this.x; this.sy = this.y;
+        // 清掉首领召出的棘球
+        int i = 0;
+        while (i < lv.enemies.Count) { if (lv.enemies[i].sx < 0) { lv.enemies.RemoveAt(i); } else { i = i + 1; } }
+    }
+
+    Shot Add(int kind, double x, double y, double vx, double vy, double r) {
+        Shot s = new Shot(); s.kind = kind; s.x = x; s.y = y; s.vx = vx; s.vy = vy; s.r = r; s.life = 6;
+        this.shots.Add(s);
+        return s;
+    }
+
+    // 受击判定盒（吞光者只有当前睁开的眼）
+    public void HitBox(out double cx, out double cy, out double hw, out double hh) {
+        cx = this.x; cy = this.y; hw = this.w / 2; hh = this.h / 2;
+        if (this.type == 4) { cy = this.EyeY(this.eye); hw = 34; hh = 34; cx = this.x - 30; }
+    }
+    public double EyeY(int i) { double[] ys = new double[] { 520, 400, 290 }; return ys[i % 3]; }
+
+    public void Update(Run run, double dt) {
+        Level lv = run.lv;
+        Player p = run.p;
+        if (this.dead) { this.deadT = this.deadT + dt; this.UpdateShots(run, dt, false); return; }
+        this.t = this.t + dt; this.gt = this.gt + dt;
+        if (this.hurtT > 0) { this.hurtT = this.hurtT - dt; }
+        double px = p.x; double py = p.RealCY(lv);
+        double rage = this.hp <= this.maxHp / 2 ? 1.3 : 1.0;
+        if (this.type == 0) { this.Colossus(run, dt, px, py, rage); }
+        else if (this.type == 1) { this.Brood(run, dt, px, py, rage); }
+        else if (this.type == 2) { this.Wing(run, dt, px, py, rage); }
+        else if (this.type == 3) { this.Heart(run, dt, px, py, rage); }
+        else { this.Eater(run, dt, px, py, rage); }
+        this.UpdateShots(run, dt, true);
+        if (run.deadT > 0) { return; }
+        // 与玩家接触
+        double cx; double cy; double hw; double hh;
+        this.HitBox(out cx, out cy, out hw, out hh);
+        bool touch = Math.Abs(px - cx) < hw + Tun.PW / 2 - 4 && Math.Abs(py - cy) < hh + Tun.PH / 2 - 4;
+        if (!touch) { return; }
+        if (this.vulnerable && this.hurtT <= 0) {
+            bool fromAbove = !p.flipped ? (p.vy > 0 && py < cy - hh * 0.3) : (p.vy > 0 && py > cy + hh * 0.3);
+            if (p.Blinking() || fromAbove || p.pounding) {
+                this.Hit(run);
+                if (!p.Blinking()) { p.vy = -Tun.StompHeldV; p.pounding = false; p.onGround = false; p.jumping = false; }
+                p.blinks = 1;
+                return;
+            }
+        }
+        if (p.Blinking() || this.hurtT > 0 || this.vulnerable) { return; }   // 破绽期间本体无害
+        if (this.type == 4) {
+            // 吞光者本体（墙）也致命
+            run.Die("撞上了吞光者"); return;
+        }
+        run.Die("首领没有破绽时碰不得：等它露出破绽");
+    }
+
+    void Hit(Run run) {
+        this.hp = this.hp - 1;
+        this.hurtT = 0.9;
+        this.vulnerable = false;
+        run.freeze = 0.12;
+        run.ChainHit(this.x, this.y);
+        double cx; double cy; double hw; double hh;
+        this.HitBox(out cx, out cy, out hw, out hh);
+        run.Ev(GEv.BossHit, cx, cy, this.hp);
+        if (this.hp <= 0) {
+            this.dead = true; this.deadT = 0; this.shots.Clear();
+            run.Ev(GEv.BossDown, this.x, this.y, 0);
+            for (int i = 0; i < run.lv.enemies.Count; i = i + 1) { if (run.lv.enemies[i].sx < 0) { run.lv.enemies[i].alive = false; } }
+            return;
+        }
+        // 受击后进入恢复，重新开始循环
+        this.state = 0; this.t = 0;
+        if (this.type == 4) { this.eye = this.eye + 1; }
+    }
+
+    // ---------- 苔甲巨像：蓄力冲锋 → 撞墙眩晕（破绽）；半血后加跳砸地波 ----------
+    void Colossus(Run run, double dt, double px, double py, double rage) {
+        Level lv = run.lv;
+        double floorY = 600;
+        if (this.state == 0) {          // 待机，面向玩家
+            this.vulnerable = false;
+            this.dir = px < this.x ? -1 : 1;
+            if (this.t > 1.0 / rage) { this.state = (rage > 1 && this.rng.Unit() < 0.5) ? 4 : 1; this.t = 0; }
+        } else if (this.state == 1) {   // 蓄力（抖动提示）
+            if (this.t > 0.7) { this.state = 2; this.t = 0; this.vx = this.dir * 560 * rage; }
+        } else if (this.state == 2) {   // 冲锋
+            this.x = this.x + this.vx * dt;
+            double minX = Tun.T + this.w / 2; double maxX = lv.PixW() - Tun.T - this.w / 2;
+            if (this.x < minX || this.x > maxX) {
+                this.x = Math.Max(minX, Math.Min(maxX, this.x));
+                this.state = 3; this.t = 0; this.vulnerable = true;
+                run.Ev(GEv.BossSlam, this.x + this.dir * this.w / 2, floorY - 40, 0);
+            }
+        } else if (this.state == 3) {   // 眩晕：破绽
+            this.vulnerable = true;
+            if (this.t > 2.4) { this.state = 0; this.t = 0; this.vulnerable = false; }
+        } else if (this.state == 4) {   // 起跳
+            if (this.t < 0.01) { this.vy = -900; this.vx = (px - this.x) * 1.1; }
+            this.vy = this.vy + 2000 * dt;
+            this.x = this.x + this.vx * dt; this.y = this.y + this.vy * dt;
+            double minX = Tun.T + this.w / 2; double maxX = lv.PixW() - Tun.T - this.w / 2;
+            this.x = Math.Max(minX, Math.Min(maxX, this.x));
+            if (this.y >= floorY - this.h / 2 && this.vy > 0) {
+                this.y = floorY - this.h / 2; this.state = 5; this.t = 0;
+                run.Ev(GEv.BossSlam, this.x, floorY, 1);
+                Shot a = this.Add(1, this.x - this.w / 2, floorY - 14, -300, 0, 14);
+                Shot b = this.Add(1, this.x + this.w / 2, floorY - 14, 300, 0, 14);
+            }
+        } else if (this.state == 5) {   // 落地硬直：也是破绽
+            this.vulnerable = true;
+            if (this.t > 1.3) { this.state = 0; this.t = 0; this.vulnerable = false; }
+        }
+    }
+
+    // ---------- 晶簇母巢：悬顶射晶刺 → 投放棘球后护盾打开（破绽，只能从下方跃迁斩） ----------
+    void Brood(Run run, double dt, double px, double py, double rage) {
+        this.x = this.sx + Math.Sin(this.gt * 0.7) * 260;
+        // 护盾打开时力竭下垂，降到跳 + 跃迁够得着的高度
+        double ty = this.state == 2 ? 380 : 170;
+        this.y = this.y + (ty - this.y) * Math.Min(1, dt * 3);
+        if (this.state == 0) {
+            this.vulnerable = false;
+            if (this.t > 1.5 / rage) {
+                double a = Math.Atan2(py - this.y, px - this.x);
+                for (int k = -1; k <= 1; k = k + 1) { this.Add(0, this.x, this.y + 30, Math.Cos(a + k * 0.28) * 300, Math.Sin(a + k * 0.28) * 300, 9); }
+                run.Ev(GEv.BossShot, this.x, this.y, 0);
+                this.t = 0; this.state = this.state + 0;
+                this.gtShots = this.gtShots + 1;
+                if (this.gtShots >= 3) { this.gtShots = 0; this.state = 1; }
+            }
+        } else if (this.state == 1) {   // 产卵
+            if (this.t > 0.6) {
+                Level lv = run.lv;
+                for (int k = 0; k < 2; k = k + 1) {
+                    Enemy e = new Enemy(); e.kind = 2;
+                    e.sx = -1; e.sy = 600 - e.H() / 2;
+                    e.Reset();
+                    e.x = this.x + (k == 0 ? -60 : 60); e.y = 600 - e.H() / 2;
+                    e.x = Math.Max(80, Math.Min(lv.PixW() - 80, e.x));
+                    e.vx = k == 0 ? -95 : 95;
+                    lv.enemies.Add(e);
+                }
+                this.state = 2; this.t = 0;
+            }
+        } else if (this.state == 2) {   // 护盾打开：破绽
+            this.vulnerable = true;
+            if (this.t > 2.6) { this.state = 0; this.t = 0; this.vulnerable = false; }
+        }
+    }
+    int gtShots;
+
+    // ---------- 霜翼：8 字盘旋丢冰锥 → 俯冲 → 落在冰台上喘息（破绽） ----------
+    void Wing(Run run, double dt, double px, double py, double rage) {
+        Level lv = run.lv;
+        double W = lv.PixW();
+        if (this.state == 0) {          // 盘旋
+            this.vulnerable = false;
+            this.x = W / 2 + Math.Sin(this.gt * 0.9) * 420;
+            this.y = 150 + Math.Sin(this.gt * 1.8) * 40;
+            if (this.rng.Unit() < dt * 1.4 * rage) {
+                Shot s = this.Add(2, 80 + this.rng.Unit() * (W - 160), -20, 0, 0, 10); s.warn = 0.8;
+            }
+            if (this.t > 4.0 / rage) { this.state = 1; this.t = 0; this.aimX = px; this.aimY = 560; }
+        } else if (this.state == 1) {   // 俯冲预告
+            if (this.t > 0.7) { this.state = 2; this.t = 0; this.vx = (this.aimX - this.x) / 0.8; this.vy = (this.aimY - this.y) / 0.8; }
+        } else if (this.state == 2) {   // 俯冲
+            this.x = this.x + this.vx * dt; this.y = this.y + this.vy * dt;
+            if (this.t > 0.8) {
+                this.state = 3; this.t = 0;
+                // 飞向最近的冰台
+                this.aimX = this.x < W / 2 ? 240 : W - 240; this.aimY = 360 - this.h / 2;
+            }
+        } else if (this.state == 3) {   // 回升到冰台
+            this.x = this.x + (this.aimX - this.x) * Math.Min(1, dt * 4);
+            this.y = this.y + (this.aimY - this.y) * Math.Min(1, dt * 4);
+            if (this.t > 0.7) { this.state = 4; this.t = 0; }
+        } else if (this.state == 4) {   // 喘息：破绽
+            this.vulnerable = true;
+            if (this.t > 2.4) { this.state = 0; this.t = 0; this.vulnerable = false; this.gt = Math.Asin(Math.Max(-1, Math.Min(1, (this.x - W / 2) / 420))) / 0.9; }
+        }
+    }
+
+    // ---------- 反转之心：护刃环绕 + 环形脉冲；脉冲后护刃收起（破绽），在天花板/地面间换位 ----------
+    void Heart(Run run, double dt, double px, double py, double rage) {
+        Level lv = run.lv;
+        double H = lv.PixH();
+        double targetY = this.state2Up ? 230 : H - 230;
+        this.y = this.y + (targetY - this.y) * Math.Min(1, dt * 1.5);
+        this.x = this.sx + Math.Sin(this.gt * 0.5) * 200;
+        if (this.state == 0) {
+            this.vulnerable = false;
+            if (this.t > 2.4 / rage) { this.state = 1; this.t = 0; }
+        } else if (this.state == 1) {   // 蓄力脉冲
+            if (this.t > 0.6) {
+                Shot s = this.Add(3, this.x, this.y, 0, 0, 30); s.life = 2.2;
+                run.Ev(GEv.BossShot, this.x, this.y, 1);
+                this.state = 2; this.t = 0;
+            }
+        } else if (this.state == 2) {   // 破绽
+            this.vulnerable = true;
+            if (this.t > 2.2) { this.state = 0; this.t = 0; this.vulnerable = false; this.state2Up = !this.state2Up; }
+        }
+    }
+    bool state2Up;
+    // 护刃（不在破绽时）位置
+    public int BladeCount() { return this.type == 3 && !this.vulnerable && !this.dead ? 3 : 0; }
+    public void Blade(int i, out double bx, out double by) {
+        double a = this.gt * 2.2 + i * Math.PI * 2 / 3;
+        bx = this.x + Math.Cos(a) * 92; by = this.y + Math.Sin(a) * 92;
+    }
+
+    // ---------- 吞光者：右侧巨墙，三只眼轮流睁开；横扫光束（预警后启动）与虚空弹 ----------
+    void Eater(Run run, double dt, double px, double py, double rage) {
+        Level lv = run.lv;
+        if (this.state == 0) {
+            this.vulnerable = false;
+            if (this.t > 1.4 / rage) {
+                // 先发虚空弹，再放光束：低（要跳）或高（要站着）
+                double a = Math.Atan2(py - this.EyeY(this.eye), px - (this.x - 30));
+                int nShots = rage > 1 ? 3 : 2;
+                for (int k = 0; k < nShots; k = k + 1) { double off = (k - (nShots - 1) / 2.0) * 0.34; this.Add(5, this.x - 60, this.EyeY(this.eye), Math.Cos(a + off) * 220, Math.Sin(a + off) * 220, 10); }
+                run.Ev(GEv.BossShot, this.x, this.EyeY(this.eye), 2);
+                this.state = 1; this.t = 0;
+            }
+        } else if (this.state == 1) {
+            if (this.t > 1.2 && this.t - dt <= 1.2) {
+                bool low = this.rng.Unit() < 0.5;
+                Shot s = this.Add(4, lv.PixW() / 2, low ? 588 : 470, 0, 0, low ? 18 : 40); s.warn = 0.9; s.life = 1.35;
+            }
+            if (this.t > 2.6) { this.state = 2; this.t = 0; }
+        } else if (this.state == 2) {   // 眼睛睁开：破绽
+            this.vulnerable = true;
+            if (this.t > 2.6) { this.state = 0; this.t = 0; this.vulnerable = false; }
+        }
+    }
+
+    void UpdateShots(Run run, double dt, bool lethal) {
+        Level lv = run.lv;
+        Player p = run.p;
+        double px = p.x; double py = p.RealCY(lv);
+        int i = 0;
+        while (i < this.shots.Count) {
+            Shot s = this.shots[i];
+            s.life = s.life - dt;
+            if (s.warn > 0) {
+                s.warn = s.warn - dt;
+            } else {
+                if (s.kind == 2) { s.vy = s.vy + 1500 * dt; }
+                if (s.kind == 3) { s.r = s.r + 260 * dt; }
+                s.x = s.x + s.vx * dt; s.y = s.y + s.vy * dt;
+                if (s.kind == 1 && (s.x < Tun.T || s.x > lv.PixW() - Tun.T)) { s.dead = true; }
+                if (s.kind == 2 && s.y > 610) { s.dead = true; run.Ev(GEv.Break, s.x, 600, 0); }
+                if (lethal && run.deadT <= 0 && !p.Blinking() && this.ShotHits(s, px, py, p, lv)) {
+                    string[] why = new string[] { "被晶刺击中", "没跳过地波", "被冰锥砸中", "环形脉冲：跃迁可以穿过", "光束：看预警判断跳或不跳", "被虚空弹击中" };
+                    run.Die(why[s.kind]);
+                }
+            }
+            if (s.life <= 0 || s.dead || s.x < -100 || s.x > lv.PixW() + 100 || s.y > lv.PixH() + 100 || s.y < -200) { this.shots.RemoveAt(i); continue; }
+            i = i + 1;
+        }
+        // 护刃
+        if (lethal && run.deadT <= 0 && !p.Blinking()) {
+            for (int k = 0; k < this.BladeCount(); k = k + 1) {
+                double bx; double by; this.Blade(k, out bx, out by);
+                if (Math.Abs(bx - px) < 22 && Math.Abs(by - py) < 26) { run.Die("被护刃割到：等脉冲后再进攻"); }
+            }
+        }
+    }
+
+    bool ShotHits(Shot s, double px, double py, Player p, Level lv) {
+        if (s.kind == 3) {
+            double d = Math.Sqrt((s.x - px) * (s.x - px) + (s.y - py) * (s.y - py));
+            return Math.Abs(d - s.r) < 14;
+        }
+        if (s.kind == 4) { return Math.Abs(py - s.y) < s.r + Tun.PH / 2 - 6; }
+        return Math.Abs(s.x - px) < s.r + Tun.PW / 2 - 3 && Math.Abs(s.y - py) < s.r + Tun.PH / 2 - 3;
+    }
+}

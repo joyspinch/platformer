@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+
+namespace Pf;
+
+// 关卡字符表：
+//  # 岩土   = 单向台   ^ 地刺   v 顶刺   P 相位栅（跃迁可穿）  C 裂岩（下砸击碎）  S 晶簧   L 熔岩
+//  H 虚墙（看着是墙，其实能穿过，后面藏着回忆）   a 蓝砖 / b 红砖（开关 T 切换哪种是实心）
+//  D 限时门（碰开关 Y 后开启 6 秒）   g 重力翻转球   1-9 移动平台锚点
+//  o 晶片   * 星核   M 回忆   R 跃迁晶   K 信标   @ 起点   G 跃迁门
+//  e 甲虫  f 浮灯  x 棘球（只能斩）  u 锈蛛（倒挂，经过时落下）
+// 每关由若干"段"横向拼接；段的行数不足 18 时顶部自动补空。
+//
+// 编号：群系 b（0..4）× 6 关，第 6 关为首领；30..34 为五个试炼（集回忆解锁）。
+public class Levels {
+    public const int Main = 30;
+    public static int Count() { return 35; }
+    public static string[] BiomeNames() { return new string[] { "晨雾苔谷", "幽光晶洞", "霜原", "锈炉工坊", "虚空星海" }; }
+    public static string[] Names() {
+        return new string[] {
+            "晨雾苔谷", "叶影栈道", "浮木渡口", "藤桥深涧", "苔谷试锋", "苔甲巨像",
+            "晶洞回廊", "深晶矿脉", "双色晶阵", "回响矿井", "晶簇深渊", "晶簇母巢",
+            "霜原驿站", "冰门哨站", "雪崩栈道", "霜峰尖塔", "极光冰窟", "霜翼",
+            "倒悬车间", "熔流管道", "齿轮升降", "双色炉心", "锈炉试炼", "反转之心",
+            "潮起", "星桥奔逃", "虚空回廊", "倒影之潮", "终焉星门", "吞光者",
+            "试炼·苔", "试炼·晶", "试炼·霜", "试炼·炉", "试炼·虚" };
+    }
+    public static int Biome(int i) { return i >= Main ? i - Main : i / 6; }
+    public static bool IsBoss(int i) { return i < Main && i % 6 == 5; }
+    public static bool IsChallenge(int i) { return i >= Main; }
+    // 试炼解锁所需回忆数
+    public static int ChallengeNeed(int i) { int[] t = new int[] { 3, 8, 13, 18, 23 }; return t[i - Main]; }
+
+    public static Level Make(int i) {
+        Level lv = Levels.Raw(i);
+        lv.index = i; lv.challenge = i >= Main;
+        lv.biome = Levels.Biome(i);
+        lv.parTime = Par.Gold(i);
+        Levels.MoveStars(lv, i);
+        return lv;
+    }
+    // 连锁关的星核放在连锁线上（打满连锁才能拿到），而不是高处：求解器可验证
+    static void MoveStars(Level lv, int i) {
+        int[] t = new int[] { 4, 100, 9, 102, 11,   7, 25, 6, 26, 11,   10, 26, 5, 28, 11,   15, 24, 3, 25, 11,
+                              16, 22, 9, 22, 11,   25, 25, 7, 28, 11,   27, 92, 7, 92, 11,   28, 24, 8, 26, 13 };
+        for (int k = 0; k + 4 < t.Length; k = k + 5) {
+            if (t[k] != i) { continue; }
+            for (int j = 0; j < lv.pickups.Count; j = j + 1) {
+                Pickup p = lv.pickups[j];
+                if (p.kind == 1 && (int)(p.x / Tun.T) == t[k + 1] && (int)(p.y / Tun.T) == t[k + 2]) {
+                    p.x = t[k + 3] * Tun.T + Tun.T / 2; p.y = t[k + 4] * Tun.T + Tun.T / 2;
+                }
+            }
+        }
+    }
+    static Level Raw(int i) {
+        if (i == 0) { return LvA.L1(); }
+        if (i == 1) { return LvA.L2(); }
+        if (i == 2) { return LvB.B0L3(); }
+        if (i == 3) { return LvB.B0L4(); }
+        if (i == 4) { return LvB.B0L5(); }
+        if (i == 5) { return LvD.Boss0(); }
+        if (i == 6) { return LvA.L3(); }
+        if (i == 7) { return LvA.L4(); }
+        if (i == 8) { return LvB.B1L3(); }
+        if (i == 9) { return LvB.B1L4(); }
+        if (i == 10) { return LvB.B1L5(); }
+        if (i == 11) { return LvD.Boss1(); }
+        if (i == 12) { return LvA.L5(); }
+        if (i == 13) { return LvB.B2L2(); }
+        if (i == 14) { return LvB.B2L3(); }
+        if (i == 15) { return LvA.L6(); }
+        if (i == 16) { return LvB.B2L5(); }
+        if (i == 17) { return LvD.Boss2(); }
+        if (i == 18) { return LvC.B3L1(); }
+        if (i == 19) { return LvC.B3L2(); }
+        if (i == 20) { return LvC.B3L3(); }
+        if (i == 21) { return LvC.B3L4(); }
+        if (i == 22) { return LvC.B3L5(); }
+        if (i == 23) { return LvD.Boss3(); }
+        if (i == 24) { return LvC.B4L1(); }
+        if (i == 25) { return LvC.B4L2(); }
+        if (i == 26) { return LvC.B4L3(); }
+        if (i == 27) { return LvC.B4L4(); }
+        if (i == 28) { return LvC.B4L5(); }
+        if (i == 29) { return LvD.Boss4(); }
+        return LvD.Trial(i - Main);
+    }
+}
+
+// 可复用的小段
+public class Lib {
+    public static string[] Start() {
+        return new string[] {
+            "............",
+            "..@.........",
+            "############",
+            "############",
+            "############" };
+    }
+    public static string[] Goal() {
+        return new string[] {
+            "..............",
+            "..............",
+            ".......G......",
+            "##############",
+            "##############",
+            "##############" };
+    }
+    // 回忆房的四种藏法
+    public static string[] Mem(int v) {
+        if (v == 0) {
+            // 土丘：左侧虚墙入口
+            return new string[] {
+                "....................",
+                "..........o.o.o.....",
+                "..........########..",
+                "..........H....M#...",
+                "..........H.....#...",
+                "####################",
+                "####################",
+                "####################" };
+        }
+        if (v == 1) {
+            // 浮空匣：虚顶入口
+            return new string[] {
+                "................",
+                "....#HHH#.......",
+                "....#..M#.......",
+                "....#####.......",
+                "................",
+                "................",
+                "......o.o.......",
+                "................",
+                "################",
+                "################",
+                "################" };
+        }
+        if (v == 2) {
+            // 地下：地面的虚砖下有个小洞
+            return new string[] {
+                "................",
+                "................",
+                "......o.o.o.....",
+                "................",
+                "................",
+                "#####HH#########",
+                "#####..M..######",
+                "################" };
+        }
+        // 悬柱：从单向台侧面的虚墙钻进柱内竖井
+        return new string[] {
+            "..................",
+            "........###.......",
+            "........#M#.......",
+            "........#.#.......",
+            "........#.#.......",
+            "........#.#.......",
+            "........H.#.......",
+            "...=====###.......",
+            "..................",
+            "..............o...",
+            "##################",
+            "##################",
+            "##################" };
+    }
+}

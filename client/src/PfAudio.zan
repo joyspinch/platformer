@@ -1,0 +1,380 @@
+using System;
+using System.IO;
+using System.Media;
+using System.Collections.Generic;
+using Kit;
+
+namespace Pf;
+
+// 跃迁山谷的程序化音效与配乐：启动时合成 WAV 到临时目录再加载。零外部素材。
+public class Snd {
+    const int Rate = 22050;
+    static bool ok;
+    public static bool muted;
+    static AudioClip sJump; static AudioClip sLand; static AudioClip sBlink; static AudioClip sStomp;
+    static AudioClip sStar; static AudioClip sSpring; static AudioClip sPound; static AudioClip sBreak;
+    static AudioClip sDie; static AudioClip sRespawn; static AudioClip sCheck; static AudioClip sGoal; static AudioClip sButton;
+    static AudioClip sRefresh; static AudioClip sRank;
+    static List<AudioClip> shardNotes; static List<AudioClip> slashNotes;
+    static AudioClip musicA; static AudioClip musicB; static AudioClip musicC;
+    static AudioClip sFlip; static AudioClip sSwitch; static AudioClip sGate; static AudioClip sMemory; static AudioClip sBossHit; static AudioClip sBossDown; static AudioClip sAch; static AudioClip sShot; static AudioClip sTick;
+    public static double musicVol = 0.8; public static double sfxVol = 0.9;
+    static AudioVoice voice; static int playing = -1;
+    static KRng rng;
+    static double lastShardT; static int shardStep;
+
+    public static void Init() {
+        if (Environment.GetEnvironmentVariable("KIT_MUTE") == "1") { Snd.muted = true; return; }
+        if (!Audio.Open()) { return; }
+        Snd.rng = new KRng(777);
+        string dir = Path.Combine(Path.GetTempPath(), "zan-platformer-sfx-v3");
+        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
+        Snd.sJump = Snd.Make(dir, "jump", Snd.Sweep(330, 720, 0.13, 0.32, 1));
+        Snd.sLand = Snd.Make(dir, "land", Snd.Thud(90, 0.12, 0.5));
+        Snd.sBlink = Snd.Make(dir, "blink", Snd.Whoosh());
+        Snd.sStomp = Snd.Make(dir, "stomp", Snd.Pop());
+        Snd.sStar = Snd.Make(dir, "star", Snd.Arp(new double[] { 784, 988, 1175, 1568, 1976 }, 0.055, 0.9, 0.34));
+        Snd.sSpring = Snd.Make(dir, "spring", Snd.Boing());
+        Snd.sPound = Snd.Make(dir, "pound", Snd.Thud(60, 0.32, 0.95));
+        Snd.sBreak = Snd.Make(dir, "break", Snd.Crumble());
+        Snd.sDie = Snd.Make(dir, "die", Snd.Sweep(620, 140, 0.42, 0.32, 2));
+        Snd.sRespawn = Snd.Make(dir, "respawn", Snd.Arp(new double[] { 523, 659, 784, 1047 }, 0.04, 0.4, 0.22));
+        Snd.sCheck = Snd.Make(dir, "check", Snd.Arp(new double[] { 659, 880, 1319 }, 0.08, 0.8, 0.3));
+        Snd.sGoal = Snd.Make(dir, "goal", Snd.Arp(new double[] { 523, 659, 784, 1047, 784, 1047, 1319, 1568 }, 0.09, 1.6, 0.3));
+        Snd.sRank = Snd.Make(dir, "rank", Snd.Thud(110, 0.35, 0.9));
+        Snd.sButton = Snd.Make(dir, "button", Snd.Sweep(900, 1100, 0.05, 0.22, 0));
+        Snd.sRefresh = Snd.Make(dir, "refresh", Snd.Arp(new double[] { 1319, 1760 }, 0.05, 0.35, 0.22));
+        double[] scale = new double[] { 1047, 1175, 1319, 1397, 1568, 1760, 1976, 2093, 2349, 2637 };
+        Snd.shardNotes = new List<AudioClip>();
+        for (int i = 0; i < scale.Length; i = i + 1) { Snd.shardNotes.Add(Snd.Make(dir, "shard" + Convert.ToString(i), Snd.Bell(scale[i], 0.28, 0.28))); }
+        Snd.slashNotes = new List<AudioClip>();
+        for (int i = 0; i < 6; i = i + 1) { Snd.slashNotes.Add(Snd.Make(dir, "slash" + Convert.ToString(i), Snd.Zing(700 * Math.Pow(1.122, i * 2)))); }
+        Snd.sFlip = Snd.Make(dir, "flip", Snd.Sweep(220, 880, 0.22, 0.3, 2));
+        Snd.sSwitch = Snd.Make(dir, "switch", Snd.Arp(new double[] { 880, 660 }, 0.05, 0.25, 0.3));
+        Snd.sGate = Snd.Make(dir, "gate", Snd.Arp(new double[] { 523, 784, 1047 }, 0.06, 0.5, 0.28));
+        Snd.sMemory = Snd.Make(dir, "memory", Snd.Arp(new double[] { 659, 831, 988, 1319, 1661, 1976 }, 0.08, 1.4, 0.3));
+        Snd.sBossHit = Snd.Make(dir, "bosshit", Snd.Thud(140, 0.4, 1.0));
+        Snd.sBossDown = Snd.Make(dir, "bossdown", Snd.Arp(new double[] { 392, 523, 659, 784, 1047, 1319, 1568, 2093 }, 0.1, 2.0, 0.32));
+        Snd.sAch = Snd.Make(dir, "ach", Snd.Arp(new double[] { 1047, 1319, 1568 }, 0.07, 0.7, 0.26));
+        Snd.sShot = Snd.Make(dir, "shot", Snd.Sweep(900, 300, 0.15, 0.22, 4));
+        Snd.sTick = Snd.Make(dir, "tick", Snd.Sweep(1600, 1500, 0.04, 0.2, 0));
+        Snd.musicC = Snd.Make(dir, "music-boss", Snd.Song(2));
+        Snd.musicA = Snd.Make(dir, "music-menu", Snd.Song(0));
+        Snd.musicB = Snd.Make(dir, "music-play", Snd.Song(1));
+        Snd.ok = true;
+    }
+
+    static AudioClip Make(string dir, string name, float[] pcm) {
+        string path = Path.Combine(dir, name + ".wav");
+        File.WriteAllBytes(path, Snd.Wav(pcm));
+        return AudioClip.LoadWav(path);
+    }
+    static void P(AudioClip c, double gain) {
+        if (!Snd.ok || Snd.muted || c == null || !c.IsValid()) { return; }
+        c.Play(gain * 0.9 * Snd.sfxVol, 0);
+    }
+
+    public static void Jump() { Snd.P(Snd.sJump, 0.45); }
+    public static void Land() { Snd.P(Snd.sLand, 0.5); }
+    public static void Blink() { Snd.P(Snd.sBlink, 0.6); }
+    public static void Stomp() { Snd.P(Snd.sStomp, 0.7); }
+    public static void Star() { Snd.P(Snd.sStar, 0.8); }
+    public static void Spring() { Snd.P(Snd.sSpring, 0.6); }
+    public static void Pound() { Snd.P(Snd.sPound, 0.85); }
+    public static void Break() { Snd.P(Snd.sBreak, 0.8); }
+    public static void Die() { Snd.P(Snd.sDie, 0.6); }
+    public static void Respawn() { Snd.P(Snd.sRespawn, 0.5); }
+    public static void Check() { Snd.P(Snd.sCheck, 0.6); }
+    public static void Goal() { Snd.P(Snd.sGoal, 0.7); }
+    public static void Rank() { Snd.P(Snd.sRank, 0.8); }
+    public static void Button() { Snd.P(Snd.sButton, 0.4); }
+    public static void Refresh() { Snd.P(Snd.sRefresh, 0.5); }
+    public static void Flip() { Snd.P(Snd.sFlip, 0.6); }
+    public static void Switch() { Snd.P(Snd.sSwitch, 0.6); }
+    public static void Gate() { Snd.P(Snd.sGate, 0.6); }
+    public static void Memory() { Snd.P(Snd.sMemory, 0.8); }
+    public static void BossHit() { Snd.P(Snd.sBossHit, 0.9); }
+    public static void BossDown() { Snd.P(Snd.sBossDown, 0.8); }
+    public static void Ach() { Snd.P(Snd.sAch, 0.7); }
+    public static void Shot() { Snd.P(Snd.sShot, 0.4); }
+    public static void Tick() { Snd.P(Snd.sTick, 0.35); }
+    public static void SetMusicVol(double v) {
+        Snd.musicVol = v;
+        if (Snd.voice != null) { Snd.voice.SetGain(Snd.MusicGain(Snd.playing)); }
+    }
+    static double MusicGain(int which) { return (which == 0 ? 0.30 : 0.26) * Snd.musicVol; }
+    // 连续拾取晶片音高递升
+    public static void Shard(double now) {
+        if (!Snd.ok) { return; }
+        if (now - Snd.lastShardT < 0.9) { Snd.shardStep = Math.Min(Snd.shardStep + 1, Snd.shardNotes.Count - 1); } else { Snd.shardStep = 0; }
+        Snd.lastShardT = now;
+        Snd.P(Snd.shardNotes[Snd.shardStep], 0.42);
+    }
+    public static void Slash(int chain) {
+        if (!Snd.ok) { return; }
+        int i = Math.Max(0, Math.Min(Snd.slashNotes.Count - 1, chain - 1));
+        Snd.P(Snd.slashNotes[i], 0.7);
+    }
+    // 0 菜单曲 1 关卡曲
+    public static void Music(int which) {
+        if (!Snd.ok || Snd.playing == which) { return; }
+        if (Snd.voice != null) { Snd.voice.Stop(); Snd.voice = null; }
+        Snd.playing = which;
+        if (Snd.muted) { return; }
+        AudioClip c = which == 0 ? Snd.musicA : (which == 1 ? Snd.musicB : Snd.musicC);
+        if (c != null && c.IsValid()) { Snd.voice = c.PlayLooping(Snd.MusicGain(which)); }
+    }
+    public static void SetMuted(bool m) {
+        Snd.muted = m;
+        if (!Snd.ok) { return; }
+        if (m) { if (Snd.voice != null) { Snd.voice.Stop(); Snd.voice = null; } }
+        else { int w = Snd.playing; Snd.playing = -1; if (w >= 0) { Snd.Music(w); } }
+    }
+
+    // ---------- 合成 ----------
+    static float[] Buf(double sec) { return new float[(int)(sec * Rate)]; }
+    static double Osc(int wave, double ph) {
+        double f = ph - Math.Floor(ph);
+        if (wave == 0) { return Math.Sin(2 * Math.PI * f); }
+        if (wave == 1) { return f < 0.5 ? 0.6 : -0.6; }                 // 方波
+        if (wave == 2) { return 4 * Math.Abs(f - 0.5) - 1; }             // 三角
+        if (wave == 3) { return f < 0.25 ? 0.6 : -0.6; }                // 25% 脉冲
+        return 2 * f - 1;                                                  // 锯齿
+    }
+    static float[] Sweep(double f0, double f1, double sec, double amp, int wave) {
+        float[] b = Snd.Buf(sec);
+        double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate; double u = t / sec;
+            double f = f0 * Math.Pow(f1 / f0, u);
+            ph = ph + f / Rate;
+            double env = Math.Min(1, t * 200) * (1 - u) * (1 - u);
+            b[i] = (float)(Snd.Osc(wave, ph) * env * amp);
+        }
+        return b;
+    }
+    static float[] Thud(double f, double sec, double amp) {
+        float[] b = Snd.Buf(sec);
+        double lp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double ff = f * (1 + 2 * Math.Exp(-t * 30));
+            ph = ph + ff / Rate;
+            double n = Snd.rng.Unit() * 2 - 1;
+            lp = lp + (n - lp) * 0.08;
+            double v = Math.Sin(2 * Math.PI * ph) * Math.Exp(-t * 16) + lp * 2.2 * Math.Exp(-t * 28);
+            b[i] = (float)(Snd.Sat(v * 1.4) * amp);
+        }
+        return b;
+    }
+    static float[] Whoosh() {
+        double sec = 0.26;
+        float[] b = Snd.Buf(sec);
+        double lp = 0; double bp = 0; double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate; double u = t / sec;
+            double n = Snd.rng.Unit() * 2 - 1;
+            double cut = 0.05 + 0.4 * Math.Sin(Math.PI * Math.Min(1, u * 1.6));
+            lp = lp + (n - lp) * cut;
+            bp = bp + (lp - bp) * 0.5;
+            ph = ph + (1400 + 1800 * u) / Rate;
+            double shimmer = Math.Sin(2 * Math.PI * ph) * 0.18 * Math.Exp(-t * 14);
+            double env = Math.Sin(Math.PI * Math.Min(1, u * 1.15));
+            b[i] = (float)((lp - bp * 0.6) * env * 0.7 + shimmer);
+        }
+        return b;
+    }
+    static float[] Zing(double f) {
+        double sec = 0.3;
+        float[] b = Snd.Buf(sec);
+        double ph = 0; double ph2 = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double ff = f * (1.6 - 0.6 * Math.Exp(-t * 25));
+            ph = ph + ff / Rate; ph2 = ph2 + ff * 1.5 / Rate;
+            double n = (Snd.rng.Unit() * 2 - 1) * Math.Exp(-t * 60) * 0.5;
+            double v = (Snd.Osc(4, ph) * 0.35 + Math.Sin(2 * Math.PI * ph2) * 0.3) * Math.Exp(-t * 11) + n;
+            b[i] = (float)(v * 0.6);
+        }
+        return b;
+    }
+    static float[] Pop() {
+        double sec = 0.16;
+        float[] b = Snd.Buf(sec);
+        double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double f = 180 + 520 * Math.Exp(-t * 40);
+            ph = ph + f / Rate;
+            b[i] = (float)(Snd.Osc(1, ph) * Math.Exp(-t * 24) * 0.55);
+        }
+        return b;
+    }
+    static float[] Boing() {
+        double sec = 0.42;
+        float[] b = Snd.Buf(sec);
+        double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double f = 260 + 360 * t / sec + 60 * Math.Sin(t * 70);
+            ph = ph + f / Rate;
+            b[i] = (float)(Snd.Osc(2, ph) * Math.Exp(-t * 6) * 0.5);
+        }
+        return b;
+    }
+    static float[] Crumble() {
+        double sec = 0.45;
+        float[] b = Snd.Buf(sec);
+        double lp = 0; double gate = 1;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            if (i % 600 == 0) { gate = 0.3 + Snd.rng.Unit() * 0.7; }
+            double n = Snd.rng.Unit() * 2 - 1;
+            lp = lp + (n - lp) * 0.18;
+            b[i] = (float)(lp * gate * Math.Exp(-t * 7) * 1.4);
+        }
+        return b;
+    }
+    static float[] Bell(double f, double sec, double amp) {
+        float[] b = Snd.Buf(sec);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double v = Math.Sin(2 * Math.PI * f * t) + 0.35 * Math.Sin(2 * Math.PI * f * 2.76 * t) * Math.Exp(-t * 20);
+            b[i] = (float)(v * Math.Exp(-t * 12) * Math.Min(1, t * 400) * amp);
+        }
+        return b;
+    }
+    static float[] Arp(double[] fs, double step, double sec, double amp) {
+        float[] b = Snd.Buf(sec);
+        for (int k = 0; k < fs.Length; k = k + 1) {
+            float[] n = Snd.Bell(fs[k], Math.Min(0.5, sec), amp);
+            Snd.Mix(b, n, k * step, 1.0, false);
+        }
+        return b;
+    }
+
+    // 配乐：8 小节和弦循环（I–V–vi–IV / vi–IV–I–V），三角波低音 + 脉冲琶音 + 方波旋律 + 噪声鼓
+    static float[] Song(int which) {
+        double bpm = which == 0 ? 96 : (which == 1 ? 132 : 150);
+        double beat = 60.0 / bpm;
+        int bars = 8;
+        double sec = bars * 4 * beat;
+        float[] b = Snd.Buf(sec);
+        // 和弦根音（C 大调，MIDI）
+        int[] rootsA = new int[] { 48, 43, 45, 41, 48, 43, 41, 43 };
+        int[] rootsB = new int[] { 45, 41, 48, 43, 45, 41, 43, 43 };
+        int[] rootsC = new int[] { 45, 45, 41, 43, 45, 45, 40, 40 };
+        int[] roots = which == 0 ? rootsA : (which == 1 ? rootsB : rootsC);
+        int[] melA = new int[] { 76, -1, 79, -1, 77, 76, 74, -1,  74, -1, 71, 72, 74, -1, -1, -1,
+                                 72, -1, 76, -1, 79, -1, 81, 79,  77, -1, 76, -1, 74, -1, -1, -1,
+                                 76, -1, 79, -1, 84, -1, 83, 81,  79, -1, 76, -1, 74, 76, 79, -1,
+                                 77, -1, 76, 74, 72, -1, 74, -1,  71, -1, 74, -1, 72, -1, -1, -1 };
+        int[] melB = new int[] { 81, 79, 76, 79, 81, -1, 84, -1,  77, 76, 72, 76, 77, -1, 81, -1,
+                                 79, 76, 72, 76, 79, -1, 84, 83,  79, -1, 74, 76, 79, -1, 83, -1,
+                                 81, 79, 76, 79, 81, -1, 84, 86,  84, 81, 77, 81, 84, -1, 81, -1,
+                                 79, -1, 76, -1, 79, 81, 83, -1,  86, -1, 83, -1, 79, -1, -1, -1 };
+        int[] mel = which == 0 ? melA : melB;
+        for (int bar = 0; bar < bars; bar = bar + 1) {
+            double t0 = bar * 4 * beat;
+            int r = roots[bar];
+            bool minor = (r % 12) == 9 || (r % 12) == 4;
+            int third = minor ? 3 : 4;
+            // 低音：八分音符根音/五度
+            for (int s = 0; s < 8; s = s + 1) {
+                int n = (s % 4 == 3) ? r + 7 : r;
+                Snd.Mix(b, Snd.Note(Snd.Hz(n - 12), beat * 0.48, 2, 0.34, 6), t0 + s * beat / 2, 1, true);
+            }
+            // 琶音：十六分
+            int[] arp = new int[] { 0, third, 7, 12, 7, third, 0, 7 };
+            for (int s = 0; s < 16; s = s + 1) {
+                int n = r + 12 + arp[s % 8];
+                Snd.Mix(b, Snd.Note(Snd.Hz(n), beat * 0.22, 3, which == 0 ? 0.07 : 0.085, 18), t0 + s * beat / 4, 1, true);
+            }
+            // 旋律
+            for (int s = 0; s < 8; s = s + 1) {
+                int m = mel[bar * 8 + s];
+                if (m < 0) { continue; }
+                int len = 1;
+                while (s + len < 8 && mel[bar * 8 + s + len] < 0 && len < 3) { len = len + 1; }
+                Snd.Mix(b, Snd.Note(Snd.Hz(m), beat * 0.5 * len * 0.92, which == 0 ? 2 : 1, which == 0 ? 0.2 : 0.13, 3), t0 + s * beat / 2, 1, true);
+            }
+            // 鼓（关卡曲）
+            if (which >= 1) {
+                for (int s = 0; s < 8; s = s + 1) {
+                    double tt = t0 + s * beat / 2;
+                    if (s % 4 == 0) { Snd.Mix(b, Snd.Kick(), tt, 0.55, true); }
+                    if (s % 4 == 2) { Snd.Mix(b, Snd.Hat(0.12, 0.28), tt, 1, true); }
+                    else { Snd.Mix(b, Snd.Hat(0.03, 0.1), tt, 1, true); }
+                }
+            }
+        }
+        return b;
+    }
+    static double Hz(int midi) { return 440.0 * Math.Pow(2, (midi - 69) / 12.0); }
+    static float[] Note(double f, double sec, int wave, double amp, double decay) {
+        float[] b = Snd.Buf(sec);
+        double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            ph = ph + f / Rate;
+            double rel = Math.Min(1, (sec - t) * 60);
+            double env = Math.Min(1, t * 300) * Math.Exp(-t * decay) * rel;
+            b[i] = (float)(Snd.Osc(wave, ph) * env * amp);
+        }
+        return b;
+    }
+    static float[] Kick() {
+        float[] b = Snd.Buf(0.18);
+        double ph = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            ph = ph + (50 + 120 * Math.Exp(-t * 35)) / Rate;
+            b[i] = (float)(Math.Sin(2 * Math.PI * ph) * Math.Exp(-t * 18));
+        }
+        return b;
+    }
+    static float[] Hat(double sec, double amp) {
+        float[] b = Snd.Buf(sec);
+        double prev = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = Snd.rng.Unit() * 2 - 1;
+            double hp = n - prev; prev = n;
+            b[i] = (float)(hp * Math.Exp(-t * 40) * amp);
+        }
+        return b;
+    }
+    static void Mix(float[] dst, float[] src, double at, double gain, bool wrap) {
+        int off = (int)(at * Rate);
+        for (int i = 0; i < src.Length; i = i + 1) {
+            int j = off + i;
+            if (wrap && j >= dst.Length) { j = j - dst.Length; }
+            if (j < 0 || j >= dst.Length) { continue; }
+            dst[j] = dst[j] + (float)(src[i] * gain);
+        }
+    }
+    static double Sat(double x) {
+        if (x > 3) { return 1; }
+        if (x < -3) { return -1; }
+        return x * (27 + x * x) / (27 + 9 * x * x);
+    }
+    static byte[] Wav(float[] pcm) {
+        int n = pcm.Length;
+        byte[] d = new byte[44 + n * 2];
+        Snd.Str(d, 0, "RIFF"); Snd.I32(d, 4, 36 + n * 2); Snd.Str(d, 8, "WAVE"); Snd.Str(d, 12, "fmt ");
+        Snd.I32(d, 16, 16); Snd.I16(d, 20, 1); Snd.I16(d, 22, 1); Snd.I32(d, 24, Rate); Snd.I32(d, 28, Rate * 2);
+        Snd.I16(d, 32, 2); Snd.I16(d, 34, 16); Snd.Str(d, 36, "data"); Snd.I32(d, 40, n * 2);
+        for (int i = 0; i < n; i = i + 1) {
+            double v = pcm[i];
+            if (v > 1) { v = 1; }
+            if (v < -1) { v = -1; }
+            int s = (int)(v * 32000);
+            d[44 + i * 2] = (byte)(s & 255);
+            d[45 + i * 2] = (byte)((s >> 8) & 255);
+        }
+        return d;
+    }
+    static void Str(byte[] d, int at, string s) { for (int i = 0; i < 4; i = i + 1) { d[at + i] = (byte)s[i]; } }
+    static void I32(byte[] d, int at, int v) { d[at] = (byte)(v & 255); d[at + 1] = (byte)((v >> 8) & 255); d[at + 2] = (byte)((v >> 16) & 255); d[at + 3] = (byte)((v >> 24) & 255); }
+    static void I16(byte[] d, int at, int v) { d[at] = (byte)(v & 255); d[at + 1] = (byte)((v >> 8) & 255); }
+}

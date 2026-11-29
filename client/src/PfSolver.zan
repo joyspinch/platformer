@@ -1,0 +1,238 @@
+using System;
+using System.Collections.Generic;
+
+namespace Pf;
+
+// 关卡求解器（PF_VERIFY=1）
+// 状态 = 站立位置 + 重力方向 + 开关状态 + 限时门剩余 + 平台相位（+ 追逐墙位置）。
+// 从每个站立状态枚举宏动作（助跑/起跳时长/空中跃迁八方向含连锁/下砸/原地等待），
+// 用与游戏完全相同的玩家物理逐帧模拟；按"到达时间"做 Dijkstra，得到每个落脚点的最早到达时间。
+// 忽略敌人（视为可踩/可斩的回充点），裂岩视为不可破。终点最早到达时间用来校准金牌时间。
+public class Solver {
+    Level lv;
+    Dictionary<long, double> best;
+    List<double> sx; List<double> sy; List<bool> sf; List<int> ssw; List<double> sgate; List<double> stime; List<double> swall;
+    List<int> heap;
+    bool[] touched;
+    public bool goal; public double goalTime = -1;
+    public int states;
+    public bool upChains = Environment.GetEnvironmentVariable("PF_UPCHAIN") == "1";
+    double period;
+    double curWall;
+
+    const double Q = 16;
+
+    public Solver(Level lv) { this.lv = lv; }
+
+    long Key(double x, double y, bool fl, int sw, double gate, double time) {
+        long cx = (long)Math.Floor(x / Q);
+        long ry = (long)Math.Floor(y / Tun.T + 0.5);
+        long gb = gate > 0 ? (long)Math.Ceiling(gate / 0.75) : 0;
+        long ph = 0;
+        if (this.period > 0) { double m = time - Math.Floor(time / this.period) * this.period; ph = (long)Math.Floor(m / this.period * 8) % 8; }
+        return ((((cx * 64 + ry) * 2 + (fl ? 1 : 0)) * 2 + sw) * 16 + gb) * 8 + ph;
+    }
+
+    void Push(double x, double y, bool fl, int sw, double gate, double time, double wall) {
+        long k = this.Key(x, y, fl, sw, gate, time);
+        double old;
+        if (this.best.TryGetValue(k, out old) && old <= time + 0.001) { return; }
+        this.best[k] = time;
+        int id = this.sx.Count;
+        this.sx.Add(x); this.sy.Add(y); this.sf.Add(fl); this.ssw.Add(sw); this.sgate.Add(gate); this.stime.Add(time); this.swall.Add(wall);
+        // 小顶堆
+        this.heap.Add(id);
+        int i = this.heap.Count - 1;
+        while (i > 0) {
+            int pi = (i - 1) / 2;
+            if (this.stime[this.heap[pi]] <= this.stime[this.heap[i]]) { break; }
+            int t = this.heap[pi]; this.heap[pi] = this.heap[i]; this.heap[i] = t; i = pi;
+        }
+    }
+    int Pop() {
+        int top = this.heap[0];
+        int last = this.heap[this.heap.Count - 1];
+        this.heap.RemoveAt(this.heap.Count - 1);
+        if (this.heap.Count > 0) {
+            this.heap[0] = last;
+            int i = 0;
+            while (true) {
+                int l = i * 2 + 1; int r = l + 1; int m = i;
+                if (l < this.heap.Count && this.stime[this.heap[l]] < this.stime[this.heap[m]]) { m = l; }
+                if (r < this.heap.Count && this.stime[this.heap[r]] < this.stime[this.heap[m]]) { m = r; }
+                if (m == i) { break; }
+                int t = this.heap[m]; this.heap[m] = this.heap[i]; this.heap[i] = t; i = m;
+            }
+        }
+        return top;
+    }
+
+    public string Run(int maxStates) {
+        if (this.lv.boss >= 0) { return "BOSS"; }
+        this.lv.Restore();
+        this.period = this.lv.plats.Count > 0 ? this.lv.plats[0].period : 0;
+        this.best = new Dictionary<long, double>();
+        this.sx = new List<double>(); this.sy = new List<double>(); this.sf = new List<bool>(); this.ssw = new List<int>();
+        this.sgate = new List<double>(); this.stime = new List<double>(); this.swall = new List<double>();
+        this.heap = new List<int>();
+        this.touched = new bool[this.lv.pickups.Count];
+        this.Push(this.lv.startX, this.lv.startY, false, 0, 0, 0, this.lv.startX - 460);
+        int n = 0;
+        while (this.heap.Count > 0 && n < maxStates) {
+            int id = this.Pop();
+            double t = this.stime[id];
+            long k = this.Key(this.sx[id], this.sy[id], this.sf[id], this.ssw[id], this.sgate[id], t);
+            double bt;
+            if (this.best.TryGetValue(k, out bt) && bt < t - 0.001) { continue; }
+            if (this.goal && t > this.goalTime + 12) { break; }
+            n = n + 1;
+            this.Expand(id);
+        }
+        this.states = n;
+        int sh = 0; int st = 0; int me = 0;
+        string miss = "";
+        for (int i = 0; i < this.lv.pickups.Count; i = i + 1) {
+            Pickup p = this.lv.pickups[i];
+            if (this.touched[i]) { if (p.kind == 0) { sh = sh + 1; } else if (p.kind == 1) { st = st + 1; } else { me = me + 1; } }
+            else { miss = miss + (p.kind == 0 ? " o" : (p.kind == 1 ? " *" : " M")) + "(" + Convert.ToString((int)(p.x / Tun.T)) + "," + Convert.ToString((int)(p.y / Tun.T)) + ")"; }
+        }
+        string gt = this.goal ? ("GOAL-OK t=" + Convert.ToString(Math.Round(this.goalTime * 10) / 10)) : "GOAL-UNREACHABLE";
+        return gt + " states=" + Convert.ToString(n)
+            + " o " + Convert.ToString(sh) + "/" + Convert.ToString(this.lv.shardTotal)
+            + " * " + Convert.ToString(st) + "/" + Convert.ToString(this.lv.starTotal)
+            + " M " + Convert.ToString(me) + "/" + Convert.ToString(this.lv.memTotal)
+            + (miss == "" ? "" : " missing:" + miss);
+    }
+
+    void Expand(int id) {
+        int[] dirs = new int[] { -1, 0, 1 };
+        int[] walks = new int[] { 0, 14 };
+        int[] jumps = new int[] { -1, 6, 14, 48 };
+        bool dynamic = this.lv.plats.Count > 0 || this.lv.switches.Count > 0;
+        if (dynamic) { this.Sim(id, 0, 0, -2, 0); }    // 原地等待
+        for (int di = 0; di < 3; di = di + 1) {
+            for (int wi = 0; wi < 2; wi = wi + 1) {
+                if (dirs[di] == 0 && walks[wi] > 0) { continue; }
+                for (int ji = 0; ji < 4; ji = ji + 1) {
+                    if (jumps[ji] < 0 && dirs[di] == 0) { continue; }
+                    int maxOpt = this.upChains ? 26 : 18;
+                    for (int opt = 0; opt <= maxOpt; opt = opt + 1) {
+                        if (jumps[ji] < 0 && opt >= 17) { continue; }
+                        this.Sim(id, dirs[di], walks[wi], jumps[ji], opt);
+                    }
+                }
+            }
+        }
+    }
+
+    void Sim(int id, int dir, int walk, int jump, int opt) {
+        Level lv = this.lv;
+        Player p = new Player();
+        p.sim = true;
+        p.Spawn(this.sx[id], 0);
+        bool fl = this.sf[id];
+        p.flipped = fl; p.y = this.sy[id];
+        lv.sw = this.ssw[id]; lv.gateT = this.sgate[id]; lv.time = this.stime[id];
+        lv.TickPlats(0);
+        double t0 = this.stime[id];
+        double wall = this.swall[id];
+        double rcx0 = p.x; double rcy0 = p.RealCY(lv);
+        for (int i = 0; i < lv.crystals.Count; i = i + 1) { lv.crystals[i].timer = 0; }
+        for (int i = 0; i < lv.orbs.Count; i = i + 1) { Orb o = lv.orbs[i]; o.cd = (Math.Abs(o.x - rcx0) < 30 && Math.Abs(o.y - rcy0) < 34) ? 1.0 : 0; }
+        for (int i = 0; i < lv.switches.Count; i = i + 1) { Switch w = lv.switches[i]; w.cd = (Math.Abs(w.x - rcx0) < 30 && Math.Abs(w.y - rcy0) < 34) ? 0.4 : 0; }
+        // 站在平台上：先登记骑乘
+        p.ride = -1;
+        for (int i = 0; i < lv.plats.Count; i = i + 1) {
+            Plat pl = lv.plats[i];
+            double top = fl ? lv.PixH() - (pl.y + Tun.PlatH) : pl.y;
+            if (Math.Abs(p.y - top) < 2 && p.R() > pl.x && p.L() < pl.x + pl.w) { p.ride = i; }
+        }
+        PInput inp = new PInput();
+        double dt = 1.0 / 120.0;
+        bool left = false;
+        int bdx = 0; int bdy = 0; int bt = 0;
+        if (opt >= 1 && opt <= 16) {
+            int o = opt - 1;
+            bt = o < 8 ? 10 : 30;
+            int d = o % 8;
+            int[] ddx = new int[] { 1, 1, 0, -1, -1, -1, 0, 1 };
+            int[] ddy = new int[] { 0, -1, -1, -1, 0, 1, 1, 1 };
+            bdx = ddx[d]; bdy = ddy[d];
+        }
+        int pt = opt == 17 ? 12 : (opt == 18 ? 34 : -1);
+        bool upAfter = false;
+        if (opt >= 19) {
+            // 变向连锁：第一次跃迁按八方向之一，之后的连锁跃迁改为正上方
+            int d = opt - 19; bt = 30; upAfter = true;
+            int[] ddx2 = new int[] { 1, 1, 0, -1, -1, -1, 0, 1 };
+            int[] ddy2 = new int[] { 0, -1, -1, -1, 0, 1, 1, 1 };
+            bdx = ddx2[d]; bdy = ddy2[d];
+        }
+        List<int> hits = new List<int>();
+        bool[] used = new bool[lv.enemies.Count];
+        bool blinked = false; int nextBlink = -1; int nBlink = 0; bool wasBlink = false;
+        int maxF = jump == -2 ? 60 : (jump < 0 ? 240 : 420);
+        double ttm = lv.chaseSpeed > 0 && t0 < lv.chaseDelay ? lv.chaseDelay - t0 : 0;
+        for (int f = 0; f < maxF; f = f + 1) {
+            inp.left = dir < 0; inp.right = dir > 0; inp.up = false; inp.down = false;
+            inp.jumpPressed = false; inp.blinkPressed = false; inp.downPressed = false;
+            int jf = f - walk;
+            if (jump >= 0) { inp.jumpPressed = jf == 0; inp.jumpHeld = jf >= 0 && jf < jump; } else { inp.jumpHeld = false; }
+            bool wantBlink = (bt > 0 && jf == bt && !blinked) || (blinked && jf == nextBlink && p.blinks > 0 && nBlink < 5);
+            // 输入的上下是真实空间方向：翻转时由物理层换算
+            int realDy = fl ? bdy : bdy;
+            if (wantBlink) {
+                inp.blinkPressed = true; blinked = true; nBlink = nBlink + 1; nextBlink = -1;
+                if (upAfter && nBlink >= 2) { bdx = 0; bdy = -1; }
+                inp.left = bdx < 0; inp.right = bdx > 0;
+                // bdy 表示物理空间方向：转成真实空间按键
+                int keyDy = p.flipped ? -bdy : bdy;
+                inp.up = keyDy < 0; inp.down = keyDy > 0;
+            } else if (blinked && bdx != 0) {
+                inp.left = bdx < 0; inp.right = bdx > 0;
+            }
+            if (pt >= 0 && jf == pt) { inp.downPressed = true; }
+            bool flBefore = p.flipped;
+            p.Step(lv, inp, dt);
+            lv.Advance(dt);
+            if (p.evDie) { return; }
+            // 追逐墙
+            if (lv.chaseSpeed > 0) {
+                double tt = t0 + f * dt;
+                if (tt >= lv.chaseDelay) {
+                    double sp = lv.chaseSpeed;
+                    if (p.x - wall > 700) { sp = sp * 2.2; }
+                    wall = wall + sp * dt;
+                }
+                if (p.L() < wall) { return; }
+            }
+            if (p.Blinking()) {
+                for (int i = 0; i < lv.enemies.Count; i = i + 1) {
+                    Enemy e = lv.enemies[i];
+                    if (used[i]) { continue; }
+                    if (Math.Abs(e.sx - p.x) < (e.W() + Tun.PW) / 2 && Math.Abs(e.sy - p.RealCY(lv)) < (e.H() + Tun.PH) / 2) { used[i] = true; p.blinks = 1; }
+                }
+            }
+            if (wasBlink && !p.Blinking() && p.blinks > 0 && !p.onGround) { nextBlink = jf + 3; }
+            if (blinked && p.evRefresh && !p.Blinking()) { nextBlink = jf + 3; }
+            wasBlink = p.Blinking();
+            if (p.flipped != flBefore) { left = true; }
+            if (!p.onGround) { left = true; }
+            double pcx = p.x; double pcy = p.RealCY(lv);
+            for (int i = 0; i < lv.pickups.Count; i = i + 1) {
+                Pickup k = lv.pickups[i];
+                if (Math.Abs(k.x - pcx) < 26 && Math.Abs(k.y - pcy) < 30) { hits.Add(i); }
+            }
+            double tNow = t0 + (f + 1) * dt;
+            if (Math.Abs(lv.goalX - p.x) < 30 && Math.Abs(pcy - (lv.goalY - 50)) < 64) {
+                if (!this.goal || tNow < this.goalTime) { this.goalTime = tNow; }
+                this.goal = true; this.Mark(hits); return;
+            }
+            if (jump == -2 && f == maxF - 1 && p.onGround) { this.Mark(hits); this.Push(p.x, p.y, p.flipped, lv.sw, lv.gateT, tNow, wall); return; }
+            if (jump == -1 && f >= 24 && p.onGround && !left) { this.Mark(hits); this.Push(p.x, p.y, p.flipped, lv.sw, lv.gateT, tNow, wall); return; }
+            if (jump >= -1 && left && p.onGround && f > 2) { this.Mark(hits); this.Push(p.x, p.y, p.flipped, lv.sw, lv.gateT, tNow, wall); return; }
+        }
+    }
+
+    void Mark(List<int> hits) { for (int i = 0; i < hits.Count; i = i + 1) { this.touched[hits[i]] = true; } }
+}

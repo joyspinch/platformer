@@ -1,0 +1,15 @@
+boss 0 苔甲巨像: bot win 20/20 avgTime=13s avgDeaths=0.5 avgHits=3
+    死因 首领没有破绽时碰不得：等它露出破绽 ×10
+boss 1 晶簇母巢: bot win 20/20 avgTime=38s avgDeaths=2.4 avgHits=4
+    死因 被晶刺击中 ×33
+    死因 首领没有破绽时碰不得：等它露出破绽 ×6
+    死因 棘球只能用跃迁斩 ×10
+boss 2 霜翼: bot win 20/20 avgTime=43s avgDeaths=2.4 avgHits=4
+    死因 首领没有破绽时碰不得：等它露出破绽 ×49
+boss 3 反转之心: bot win 20/20 avgTime=20s avgDeaths=3.4 avgHits=5
+    死因 被护刃割到：等脉冲后再进攻 ×64
+    死因 环形脉冲：跃迁可以穿过 ×3
+boss 4 吞光者: bot win 18/20 avgTime=99s avgDeaths=5.6 avgHits=5.9
+    死因 撞上了吞光者 ×24
+    死因 被虚空弹击中 ×82
+    死因 光束：看预警判断跳或不跳 ×5

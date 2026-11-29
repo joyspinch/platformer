@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+namespace Pf;
+
+// 自动化验证：随机输入冒烟 + 首领战机器人
+public class Bot {
+    public static void Smoke() {
+        KRng rng = new KRng(99);
+        int fin = 0;
+        for (int i = 0; i < Levels.Count(); i = i + 1) {
+            Run r = new Run(Levels.Make(i));
+            PInput inp = new PInput();
+            double far = 0;
+            for (int f = 0; f < 60 * 90; f = f + 1) {
+                inp.right = rng.Unit() < 0.85; inp.left = !inp.right && rng.Unit() < 0.5;
+                inp.up = rng.Unit() < 0.2; inp.down = rng.Unit() < 0.1;
+                if (rng.Unit() < 0.08) { inp.jumpPressed = true; }
+                inp.jumpHeld = rng.Unit() < 0.7;
+                if (rng.Unit() < 0.03) { inp.blinkPressed = true; }
+                if (rng.Unit() < 0.01) { inp.downPressed = true; }
+                r.Update(inp, 1.0 / 60.0);
+                r.evs.Clear();
+                if (r.p.x > far) { far = r.p.x; }
+                if (r.done) { break; }
+            }
+            if (r.done) { fin = fin + 1; }
+            Console.WriteLine("smoke " + Convert.ToString(i) + " " + r.lv.name + " deaths=" + Convert.ToString(r.deaths) + " kills=" + Convert.ToString(r.kills)
+                + " far=" + Convert.ToString((int)(far / Tun.T)) + "/" + Convert.ToString(r.lv.w) + (r.done ? " DONE" : "") + (r.boss != null ? " bossHp=" + Convert.ToString(r.boss.hp) : ""));
+        }
+        Console.WriteLine("PF_SMOKE_OK random-finished=" + Convert.ToString(fin));
+    }
+
+    public static void FlipDebug() {
+        Run r = new Run(Levels.Make(18));
+        r.p.Spawn(16 * Tun.T + 20, 13 * Tun.T + 40);
+        r.p.Flip(r.lv);
+        PInput inp = new PInput(); inp.right = true;
+        for (int f = 0; f < 60; f = f + 1) {
+            r.Update(inp, 1.0 / 60.0);
+            for (int i = 0; i < r.evs.Count; i = i + 1) { Console.WriteLine("ev " + Convert.ToString(r.evs[i].kind) + " " + (r.dieWhy == null ? "" : r.dieWhy)); }
+            r.evs.Clear();
+            if (f % 5 == 0) { Console.WriteLine("f" + Convert.ToString(f) + " x=" + Convert.ToString((int)r.p.x) + " y=" + Convert.ToString((int)r.p.y) + " fl=" + Convert.ToString(r.p.flipped) + " g=" + Convert.ToString(r.p.onGround) + " rcy=" + Convert.ToString((int)r.p.RealCY(r.lv))); }
+        }
+    }
+    public static void BossReport() {
+        int runs = 20;
+        string nn = Environment.GetEnvironmentVariable("PF_BOSSRUNS");
+        if (nn != null && nn != "") { runs = Convert.ToInt32(nn); }
+        for (int b = 0; b < 5; b = b + 1) {
+            int wins = 0; double tsum = 0; int dsum = 0; int hits = 0;
+            List<string> whyK = new List<string>(); List<int> whyV = new List<int>();
+            for (int k = 0; k < runs; k = k + 1) {
+                Run r = new Run(Levels.Make(b * 6 + 5));
+                KRng rng = new KRng(1000 + k * 37 + b);
+                PInput inp = new PInput();
+                BossBrain br = new BossBrain(rng);
+                bool trace = Environment.GetEnvironmentVariable("PF_BOSSTRACE") == Convert.ToString(b) && k == 0;
+                for (int f = 0; f < 60 * 180; f = f + 1) {
+                    br.Think(r, inp);
+                    r.Update(inp, 1.0 / 60.0);
+                    for (int q = 0; q < r.evs.Count; q = q + 1) {
+                        if (r.evs[q].kind == GEv.Die) { string w = r.dieWhy == null ? "?" : r.dieWhy; int ix = whyK.IndexOf(w); if (ix >= 0) { whyV[ix] = whyV[ix] + 1; } else { whyK.Add(w); whyV.Add(1); } }
+                    }
+                    if (trace && f < 60 * 25) {
+                        for (int q = 0; q < r.evs.Count; q = q + 1) { if (r.evs[q].kind == GEv.Die || r.evs[q].kind == GEv.BossHit) { Console.WriteLine("  t=" + Convert.ToString(Math.Round(r.time * 10) / 10) + " ev" + Convert.ToString(r.evs[q].kind) + " " + (r.dieWhy == null ? "" : r.dieWhy)); } }
+                        if (f % 15 == 0) { Console.WriteLine("t=" + Convert.ToString(f / 60.0) + " st=" + Convert.ToString(r.boss.state) + " vul=" + Convert.ToString(r.boss.vulnerable) + " bx=" + Convert.ToString((int)r.boss.x) + " by=" + Convert.ToString((int)r.boss.y) + " px=" + Convert.ToString((int)r.p.x) + " py=" + Convert.ToString((int)r.p.RealCY(r.lv)) + " gnd=" + Convert.ToString(r.p.onGround) + " bl=" + Convert.ToString(r.p.blinks) + " in=" + (inp.left ? "L" : "") + (inp.right ? "R" : "") + (inp.jumpHeld ? "J" : "") + (inp.blinkPressed ? "B" : "")); }
+                    }
+                    r.evs.Clear();
+                    if (r.boss.dead) { break; }
+                }
+                hits = hits + (r.boss.maxHp - r.boss.hp);
+                dsum = dsum + r.deaths;
+                if (r.boss.dead) { wins = wins + 1; tsum = tsum + r.time; }
+            }
+            Console.WriteLine("boss " + Convert.ToString(b) + " " + new Boss(b, Levels.Make(b * 6 + 5)).name + ": bot win " + Convert.ToString(wins) + "/" + Convert.ToString(runs)
+                + " avgTime=" + (wins > 0 ? Convert.ToString(Math.Round(tsum / wins)) : "-") + "s avgDeaths=" + Convert.ToString(Math.Round(10.0 * dsum / runs) / 10)
+                + " avgHits=" + Convert.ToString(Math.Round(10.0 * hits / runs) / 10));
+            for (int q = 0; q < whyK.Count; q = q + 1) { Console.WriteLine("    死因 " + whyK[q] + " ×" + Convert.ToString(whyV[q])); }
+        }
+    }
+}
+
+// 首领机器人：看破绽冲上去斩/踩，否则在远离首领的两点间来回走、躲弹幕。
+// 每局有随机的反应迟钝（约 15% 的帧不更新决策）与巡逻点，避免 20 局完全一样。
+public class BossBrain {
+    KRng rng; int cd; double react; int patrolT; double patrolX; PInput last;
+    public BossBrain(KRng r) { this.rng = r; this.react = 0.8 + r.Unit() * 0.5; this.last = new PInput(); }
+
+    public void Think(Run r, PInput inp) {
+        if (this.rng.Unit() < 0.15) { inp.ClearEdges(); return; }   // 走神：沿用上一帧的方向键
+        inp.Reset();
+        Player p = r.p; Boss b = r.boss; Level lv = r.lv;
+        if (r.deadT > 0) { return; }
+        double px = p.x; double py = p.RealCY(lv);
+        double cx; double cy; double hw; double hh; b.HitBox(out cx, out cy, out hw, out hh);
+        if (this.cd > 0) { this.cd = this.cd - 1; }
+        bool danger = false; int awayDir = 0;
+        for (int i = 0; i < b.shots.Count; i = i + 1) {
+            Shot s = b.shots[i];
+            if (s.kind == 4) {
+                if (s.y > 540 && s.warn > 0 && s.warn < 0.12 * this.react && p.onGround) { inp.jumpPressed = true; }
+                if (s.y > 540 && s.warn < 0.3) { inp.jumpHeld = true; }
+                continue;
+            }
+            if (s.kind == 3) {
+                double d = Math.Sqrt((s.x - px) * (s.x - px) + (s.y - py) * (s.y - py));
+                if (d - s.r < 46 && d - s.r > 0 && p.blinks > 0) { inp.blinkPressed = true; inp.right = s.x < px; inp.left = !inp.right; }
+                continue;
+            }
+            if (s.kind == 2) {
+                if (Math.Abs(s.x - px) < 46) { danger = true; awayDir = s.x > px ? -1 : 1; }
+                continue;
+            }
+            // 预测：弹道在 0.8 秒内会不会经过身边
+            for (double tt = 0.05; tt < 0.8; tt = tt + 0.1) {
+                double sx = s.x + s.vx * tt; double sy = s.y + s.vy * tt;
+                if (Math.Abs(sx - px) < 34 && Math.Abs(sy - py) < 40) { danger = true; awayDir = s.vx > 0 ? (px < lv.PixW() - 120 ? 1 : -1) : (px > 120 ? -1 : 1); if (Math.Abs(s.vx) < 80) { awayDir = s.x > px ? -1 : 1; } break; }
+            }
+        }
+        for (int i = 0; i < lv.enemies.Count; i = i + 1) {
+            Enemy e = lv.enemies[i];
+            if (!e.alive) { continue; }
+            if (Math.Abs(e.x - px) < 110 && Math.Abs(e.y - py) < 50 && p.blinks > 0) { inp.blinkPressed = true; inp.left = e.x < px; inp.right = !inp.left; }
+        }
+        if (b.vulnerable && b.hurtT <= 0 && !danger) {
+            double dx = cx - px; double dy = cy - py;
+            inp.right = dx > 10; inp.left = dx < -10;
+            if (Math.Abs(dx) < 200 && p.onGround && this.cd == 0 && dy < -20) { inp.jumpPressed = true; inp.jumpHeld = true; this.cd = 12; }
+            if (!p.onGround) { inp.jumpHeld = true; }
+            if (Math.Abs(dx) < 175 && Math.Abs(dy) < 200 && p.blinks > 0 && (!p.onGround || Math.Abs(dy) < 40) && (p.vy > -200 || Math.Abs(dy) < 60)) {
+                inp.blinkPressed = true;
+                inp.right = dx > 30; inp.left = dx < -30;
+                inp.up = dy < -40; inp.down = dy > 40 && !p.onGround;
+            }
+            if (!p.onGround && Math.Abs(dx) < hw && dy > 10 && !p.Blinking()) { inp.downPressed = true; }
+            return;
+        }
+        // 巡逻
+        this.patrolT = this.patrolT - 1;
+        if (this.patrolT <= 0) {
+            this.patrolT = 50 + this.rng.Range(60);
+            double far = cx < lv.PixW() / 2 ? lv.PixW() - 300 : 300;
+            this.patrolX = far + (this.rng.Unit() - 0.5) * 360;
+            if (b.type == 4) { this.patrolX = 160 + this.rng.Unit() * 600; }
+        }
+        double want = this.patrolX;
+        if (b.type == 2 && b.state == 1) { want = b.aimX < lv.PixW() / 2 ? lv.PixW() - 160 : 160; }
+        if (danger) { inp.right = awayDir > 0; inp.left = awayDir < 0; if (b.type != 2 && this.rng.Unit() < 0.05 && p.onGround) { inp.jumpPressed = true; } }
+        else { inp.right = want > px + 20; inp.left = want < px - 20; }
+        if (b.type == 0 && (b.state == 2 || b.state == 4) && Math.Abs(cx - px) < 230 && p.onGround) { inp.jumpPressed = true; inp.jumpHeld = true; }
+        if (b.type == 0 && b.state == 2 && !p.onGround && Math.Abs(cx - px) < 160 && p.blinks > 0) { inp.blinkPressed = true; inp.up = true; }
+    }
+}

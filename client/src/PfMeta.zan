@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+namespace Pf;
+
+// 局外进度：存档、成就、奖牌时间、每日挑战
+public class Profile {
+    Store store;
+    public int n;
+    public int[] best; public int[] starMask; public int[] rank; public int[] shardsBest; public int[] mem; public int[] medal;
+    public int deaths; public int stomps; public int slashes; public int shardsAll; public int blinks; public int maxChain; public int clears;
+    public int bossKills; public int noDeathClears; public int sRanks; public int skinUses;
+    public string ach;
+    public int skin;
+    public int musicVol = 8; public int sfxVol = 9; public bool shake = true; public bool assist; public bool tutorialDone;
+    public int dailyDay; public int dailyBest; public int dailyStreak; public int dailyLastDay;
+    public int speedBest; public int speedDone;
+
+    public Profile(string app, string name) {
+        this.store = new Store(app, name);
+        this.n = Levels.Count();
+        this.best = new int[this.n]; this.starMask = new int[this.n]; this.rank = new int[this.n];
+        this.shardsBest = new int[this.n]; this.mem = new int[this.n]; this.medal = new int[this.n];
+        this.Load();
+    }
+
+    public void Load() {
+        Store s = this.store;
+        for (int i = 0; i < this.n; i = i + 1) {
+            string k = Convert.ToString(i);
+            this.best[i] = s.GetInt("best" + k, 0); this.starMask[i] = s.GetInt("stars" + k, 0);
+            this.rank[i] = s.GetInt("rank" + k, 9); this.shardsBest[i] = s.GetInt("shards" + k, 0);
+            this.mem[i] = s.GetInt("mem" + k, 0); this.medal[i] = s.GetInt("medal" + k, 9);
+        }
+        this.deaths = s.GetInt("deaths", 0); this.stomps = s.GetInt("stomps", 0); this.slashes = s.GetInt("slashes", 0);
+        this.shardsAll = s.GetInt("shardsAll", 0); this.blinks = s.GetInt("blinks", 0); this.maxChain = s.GetInt("maxChain", 0);
+        this.clears = s.GetInt("clears", 0); this.bossKills = s.GetInt("bossKills", 0); this.noDeathClears = s.GetInt("noDeath", 0);
+        this.sRanks = s.GetInt("sRanks", 0); this.skinUses = s.GetInt("skinUses", 0);
+        this.ach = s.Get("ach", "");
+        this.skin = s.GetInt("skin", 0);
+        this.musicVol = s.GetInt("musicVol", 8); this.sfxVol = s.GetInt("sfxVol", 9);
+        this.shake = s.GetInt("shake", 1) == 1; this.assist = s.GetInt("assist", 0) == 1; this.tutorialDone = s.GetInt("tutorial", 0) == 1;
+        this.dailyDay = s.GetInt("dailyDay", 0); this.dailyBest = s.GetInt("dailyBest", 0);
+        this.dailyStreak = s.GetInt("dailyStreak", 0); this.dailyLastDay = s.GetInt("dailyLast", 0);
+        this.speedBest = s.GetInt("speedBest", 0); this.speedDone = s.GetInt("speedDone", 0);
+    }
+
+    public void Save() {
+        Store s = this.store;
+        for (int i = 0; i < this.n; i = i + 1) {
+            string k = Convert.ToString(i);
+            s.SetInt("best" + k, this.best[i]); s.SetInt("stars" + k, this.starMask[i]); s.SetInt("rank" + k, this.rank[i]);
+            s.SetInt("shards" + k, this.shardsBest[i]); s.SetInt("mem" + k, this.mem[i]); s.SetInt("medal" + k, this.medal[i]);
+        }
+        s.SetInt("deaths", this.deaths); s.SetInt("stomps", this.stomps); s.SetInt("slashes", this.slashes);
+        s.SetInt("shardsAll", this.shardsAll); s.SetInt("blinks", this.blinks); s.SetInt("maxChain", this.maxChain);
+        s.SetInt("clears", this.clears); s.SetInt("bossKills", this.bossKills); s.SetInt("noDeath", this.noDeathClears);
+        s.SetInt("sRanks", this.sRanks); s.SetInt("skinUses", this.skinUses);
+        s.Set("ach", this.ach == "" ? "-" : this.ach);
+        s.SetInt("skin", this.skin);
+        s.SetInt("musicVol", this.musicVol); s.SetInt("sfxVol", this.sfxVol);
+        s.SetInt("shake", this.shake ? 1 : 0); s.SetInt("assist", this.assist ? 1 : 0); s.SetInt("tutorial", this.tutorialDone ? 1 : 0);
+        s.SetInt("dailyDay", this.dailyDay); s.SetInt("dailyBest", this.dailyBest);
+        s.SetInt("dailyStreak", this.dailyStreak); s.SetInt("dailyLast", this.dailyLastDay);
+        s.SetInt("speedBest", this.speedBest); s.SetInt("speedDone", this.speedDone);
+        s.Save();
+    }
+
+    public void Reset() {
+        for (int i = 0; i < this.n; i = i + 1) { this.best[i] = 0; this.starMask[i] = 0; this.rank[i] = 9; this.shardsBest[i] = 0; this.mem[i] = 0; this.medal[i] = 9; }
+        this.deaths = 0; this.stomps = 0; this.slashes = 0; this.shardsAll = 0; this.blinks = 0; this.maxChain = 0; this.clears = 0;
+        this.bossKills = 0; this.noDeathClears = 0; this.sRanks = 0; this.skinUses = 0; this.ach = ""; this.skin = 0; this.tutorialDone = false;
+        this.dailyDay = 0; this.dailyBest = 0; this.dailyStreak = 0; this.dailyLastDay = 0; this.speedBest = 0; this.speedDone = 0;
+        this.Save();
+    }
+
+    public static int Bits(int m) { int c = 0; while (m != 0) { c = c + (m & 1); m = m >> 1; } return c; }
+    public int Stars() { int s = 0; for (int i = 0; i < Levels.Main; i = i + 1) { s = s + Bits(this.starMask[i]); } return s; }
+    public int StarsMax() { int s = 0; for (int i = 0; i < Levels.Main; i = i + 1) { if (!Levels.IsBoss(i)) { s = s + 3; } } return s; }
+    public int Mems() { int s = 0; for (int i = 0; i < this.n; i = i + 1) { s = s + this.mem[i]; } return s; }
+    public int Golds() { int s = 0; for (int i = 0; i < this.n; i = i + 1) { if (this.medal[i] == 0) { s = s + 1; } } return s; }
+    public int Cleared() { int s = 0; for (int i = 0; i < Levels.Main; i = i + 1) { if (this.best[i] > 0) { s = s + 1; } } return s; }
+    public int TrialsCleared() { int s = 0; for (int i = Levels.Main; i < this.n; i = i + 1) { if (this.best[i] > 0) { s = s + 1; } } return s; }
+    public bool Unlocked(int i) {
+        if (i >= Levels.Main) { return this.Mems() >= Levels.ChallengeNeed(i); }
+        if (i == 0) { return true; }
+        return this.best[i - 1] > 0;
+    }
+    public bool SkinUnlocked(int k) {
+        int[] need = Art.SkinNeed();
+        if (k == 5) { return this.Mems() >= need[5]; }
+        return this.Stars() >= need[k];
+    }
+    public bool HasAch(int i) { return i < this.ach.Length && this.ach[i] == '1'; }
+    public void SetAch(int i) {
+        string a = this.ach == "-" ? "" : this.ach;
+        while (a.Length <= i) { a = a + "0"; }
+        this.ach = a.Substring(0, i) + "1" + a.Substring(i + 1);
+    }
+}
+
+// 成就
+public class Ach {
+    public static int Count() { return 26; }
+    public static string[] Names() {
+        return new string[] {
+            "初次跃迁", "三连斩", "五连斩", "踩踏专家", "相位剑客", "晶片收藏家", "晶片富翁", "星核猎人", "星海拾遗",
+            "初忆", "全部回忆", "苔谷守门者", "晶洞孵化者", "霜原猎手", "锈炉之心", "星海饥饿", "金牌新秀", "金光闪闪",
+            "一次过", "完美评级", "评级大师", "风驰电掣", "百折不挠", "试炼者", "换装达人", "每日一跃" };
+    }
+    public static string[] Descs() {
+        return new string[] {
+            "第一次使用跃迁", "一次连锁斩杀 3 个", "一次连锁斩杀 5 个", "累计踩扁 50 个敌人", "累计跃迁斩 100 次",
+            "累计收集 300 枚晶片", "累计收集 1000 枚晶片", "收集 30 颗星核", "收集全部 75 颗星核",
+            "找到第一段回忆", "找到全部 25 段回忆", "击败苔甲巨像", "击败晶簇母巢", "击败霜翼", "击败反转之心", "击败吞光者",
+            "获得 5 枚金牌", "获得 25 枚金牌", "零失误通关一关", "任意关卡获得 S 评级", "获得 15 个 S 评级",
+            "完成一次全流程速通", "累计失误 200 次仍在前进", "通关全部 5 个试炼", "换上任意一套新皮肤", "完成一次每日挑战" };
+    }
+    public static int Target(int i) {
+        int[] t = new int[] { 1, 3, 5, 50, 100, 300, 1000, 30, 75, 1, 25, 1, 1, 1, 1, 1, 5, 25, 1, 1, 15, 1, 200, 5, 1, 1 };
+        return t[i];
+    }
+    public static int Progress(int i, Profile p) {
+        if (i == 0) { return Math.Min(1, p.blinks); }
+        if (i == 1 || i == 2) { return p.maxChain; }
+        if (i == 3) { return p.stomps; }
+        if (i == 4) { return p.slashes; }
+        if (i == 5 || i == 6) { return p.shardsAll; }
+        if (i == 7 || i == 8) { return p.Stars(); }
+        if (i == 9 || i == 10) { return p.Mems(); }
+        if (i >= 11 && i <= 15) { return p.best[(i - 11) * 6 + 5] > 0 ? 1 : 0; }
+        if (i == 16 || i == 17) { return p.Golds(); }
+        if (i == 18) { return Math.Min(1, p.noDeathClears); }
+        if (i == 19 || i == 20) { return p.sRanks; }
+        if (i == 21) { return p.speedDone; }
+        if (i == 22) { return p.deaths; }
+        if (i == 23) { return p.TrialsCleared(); }
+        if (i == 24) { return Math.Min(1, p.skinUses); }
+        return p.dailyStreak > 0 ? 1 : 0;
+    }
+}
+
+public class Daily {
+    public static int Today() { return (int)(DateTime.GetCurrentUnixMilliseconds() / 86400000L); }
+    static int H(int d) { int h = d * 2654435 + 977; h = (h ^ (h >> 13)) * 1274126177; return (h ^ (h >> 16)) & 0x7FFFFFFF; }
+    public static int LevelOf(int day) {
+        int k = Daily.H(day) % 25;          // 25 个非首领主线关
+        return (k / 5) * 6 + (k % 5);
+    }
+    public static int Mod(int day) { return (Daily.H(day) / 25) % 3; }
+    public static string ModName(int m) { string[] t = new string[] { "疾行：游戏速度 ×1.15", "夜行：只有身边看得见", "一命：失误一次即挑战失败" }; return t[m]; }
+}
+
+// 金牌时间（秒）：由求解器的最快可行路线 t 换算，gold = 2.2·t + 8；首领房另定
+public class Par {
+    public static double Gold(int i) {
+        double[] t = new double[] {
+            7.5, 8.2, 6.8, 6.7, 7.3, 0, 7.4, 6.6, 5.7, 5.4, 4.9, 0, 7.9, 5.7, 6.8, 6.9, 5.9, 0,
+            6.2, 7.1, 7.7, 5.3, 5.8, 0, 7.3, 5.9, 5.9, 5.6, 5.6, 0, 4.2, 4.0, 3.9, 3.9, 3.6 };
+        if (Levels.IsBoss(i)) { double[] b = new double[] { 30, 50, 55, 40, 100 }; return b[i / 6]; }
+        return Math.Round(t[i] * 2.2 + 8);
+    }
+}

@@ -1,4 +1,4 @@
 name = platformer
 type = gui
-entry = src/main.zan
+entry = src/PfApp.zan
 target = exe

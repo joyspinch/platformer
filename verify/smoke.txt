@@ -1,0 +1,36 @@
+smoke 0 晨雾苔谷 deaths=25 kills=3 far=141/160
+smoke 1 叶影栈道 deaths=31 kills=0 far=28/156
+smoke 2 浮木渡口 deaths=30 kills=0 far=62/134
+smoke 3 藤桥深涧 deaths=34 kills=0 far=30/132
+smoke 4 苔谷试锋 deaths=54 kills=1 far=97/130
+smoke 5 苔甲巨像 deaths=18 kills=0 far=30/32 bossHp=2
+smoke 6 晶洞回廊 deaths=2 kills=1 far=78/150
+smoke 7 深晶矿脉 deaths=32 kills=0 far=27/136
+smoke 8 双色晶阵 deaths=0 kills=0 far=23/112
+smoke 9 回响矿井 deaths=36 kills=0 far=20/110
+smoke 10 晶簇深渊 deaths=35 kills=3 far=30/114
+smoke 11 晶簇母巢 deaths=13 kills=0 far=30/32 bossHp=4
+smoke 12 霜原驿站 deaths=18 kills=0 far=60/139
+smoke 13 冰门哨站 deaths=0 kills=1 far=77/124
+smoke 14 雪崩栈道 deaths=50 kills=0 far=54/114
+smoke 15 霜峰尖塔 deaths=31 kills=1 far=35/144
+smoke 16 极光冰窟 deaths=34 kills=0 far=25/122
+smoke 17 霜翼 deaths=7 kills=0 far=30/32 bossHp=4
+smoke 18 倒悬车间 deaths=48 kills=0 far=49/116
+smoke 19 熔流管道 deaths=47 kills=4 far=64/134
+smoke 20 齿轮升降 deaths=36 kills=0 far=28/118
+smoke 21 双色炉心 deaths=1 kills=0 far=73/118
+smoke 22 锈炉试炼 deaths=22 kills=0 far=47/112
+smoke 23 反转之心 deaths=29 kills=0 far=30/32 bossHp=5
+smoke 24 潮起 deaths=23 kills=7 far=53/140
+smoke 25 星桥奔逃 deaths=30 kills=8 far=75/122
+smoke 26 虚空回廊 deaths=0 kills=0 far=49/116
+smoke 27 倒影之潮 deaths=32 kills=0 far=26/116
+smoke 28 终焉星门 deaths=34 kills=13 far=34/122
+smoke 29 吞光者 deaths=29 kills=0 far=28/32 bossHp=6
+smoke 30 试炼·苔 deaths=34 kills=1 far=29/78
+smoke 31 试炼·晶 deaths=39 kills=0 far=21/78
+smoke 32 试炼·霜 deaths=35 kills=0 far=25/79
+smoke 33 试炼·炉 deaths=20 kills=0 far=79/80
+smoke 34 试炼·虚 deaths=34 kills=1 far=26/82
+PF_SMOKE_OK random-finished=0

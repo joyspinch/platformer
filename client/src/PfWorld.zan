@@ -1,0 +1,552 @@
+using System;
+using System.Collections.Generic;
+
+namespace Pf;
+
+// 一帧输入（人玩、巡演脚本、关卡求解器、首领机器人共用）
+public class PInput {
+    public bool left; public bool right; public bool up; public bool down;
+    public bool jumpHeld; public bool jumpPressed;
+    public bool blinkPressed; public bool downPressed;
+    public void ClearEdges() { this.jumpPressed = false; this.blinkPressed = false; this.downPressed = false; }
+    public void Reset() { this.left = false; this.right = false; this.up = false; this.down = false; this.jumpHeld = false; this.ClearEdges(); }
+}
+
+// 物理常量（像素 / 秒）
+public class Tun {
+    public const double T = 40;
+    public const double PW = 24;
+    public const double PH = 32;
+    public const double RunMax = 320;
+    public const double AccG = 2800;
+    public const double AccA = 1900;
+    public const double FricG = 3200;
+    public const double FricA = 700;
+    public const double Grav = 2300;
+    public const double JumpV = 800;
+    public const double FallMax = 900;
+    public const double PoundV = 1300;
+    public const double Coyote = 0.10;
+    public const double Buffer = 0.13;
+    public const double BlinkDist = 168;
+    public const double BlinkTime = 0.11;
+    public const double SpringV = 1060;
+    public const double SpringPoundV = 1420;
+    public const double StompV = 640;
+    public const double StompHeldV = 820;
+    public const double PlatH = 14;
+    public const double GateDur = 6.0;
+}
+
+public class Crystal { public double x; public double y; public double timer; }
+public class Pickup { public double x; public double y; public bool got; public int kind; }   // 0 晶片 1 星核 2 回忆
+public class Sign { public double x; public double y; public string text; }
+public class Orb { public double x; public double y; public double cd; }        // 重力翻转球
+public class Switch { public double x; public double y; public int kind; public double cd; }   // kind 0 换色开关 1 限时门开关
+
+// 移动平台：在 (x0,y0) 与 (x0+dx, y0+dy) 之间余弦往返
+public class Plat {
+    public double x0; public double y0; public double dx; public double dy; public double w; public double period; public double phase;
+    public double x; public double y; public double px; public double py;
+    public void At(double t) {
+        double s = 0.5 - 0.5 * Math.Cos(2 * Math.PI * t / this.period + this.phase);
+        this.x = this.x0 + this.dx * s; this.y = this.y0 + this.dy * s;
+    }
+}
+
+public class Enemy {
+    public int kind;            // 0 甲虫 1 浮灯 2 棘球 3 锈蛛（倒挂，会落下）
+    public double sx; public double sy;
+    public double x; public double y;
+    public double vx; public double t;
+    public bool alive; public double deadT;
+    public double W() { return this.kind == 1 ? 30 : (this.kind == 2 ? 28 : 32); }
+    public double H() { return this.kind == 1 ? 28 : (this.kind == 2 ? 28 : 24); }
+    public void Reset() {
+        this.x = this.sx; this.y = this.sy; this.t = 0; this.alive = true; this.deadT = 0;
+        this.vx = this.kind == 2 ? -95 : (this.kind == 0 ? -60 : 0);
+    }
+}
+
+// 关卡
+public class Level {
+    public const int Empty = 0; public const int Solid = 1; public const int OneWay = 2; public const int Spike = 3;
+    public const int Phase = 4; public const int Crack = 5; public const int Spring = 6; public const int SpikeDown = 7;
+    public const int Lava = 8; public const int Fake = 9; public const int BlockA = 10; public const int BlockB = 11; public const int Gate = 12;
+    public string name; public string sub; public int biome; public double parTime;
+    public int index; public bool challenge;
+    public int boss = -1;                    // 首领类型
+    public double chaseSpeed; public double chaseDelay = 1.6;
+    public int w; public int h;
+    public int[] tiles;
+    public int[] orig;
+    public double startX; public double startY;
+    public double goalX; public double goalY;
+    public List<Crystal> crystals;
+    public List<Pickup> pickups;
+    public List<Enemy> enemies;
+    public List<double> checkX; public List<double> checkY;
+    public List<Sign> signs;
+    public List<Orb> orbs;
+    public List<Switch> switches;
+    public List<Plat> plats;
+    public int shardTotal; public int starTotal; public int memTotal;
+    public int[] markX; public int[] markY;
+    // 动态状态
+    public int sw;            // 换色开关状态：0 蓝砖实 1 红砖实
+    public double gateT;      // 限时门剩余开启秒数
+    public double time;
+
+    public Level() {
+        this.crystals = new List<Crystal>(); this.pickups = new List<Pickup>(); this.enemies = new List<Enemy>();
+        this.checkX = new List<double>(); this.checkY = new List<double>(); this.signs = new List<Sign>();
+        this.orbs = new List<Orb>(); this.switches = new List<Switch>(); this.plats = new List<Plat>();
+    }
+
+    public int At(int tx, int ty) {
+        if (tx < 0 || tx >= this.w) { return Solid; }
+        if (ty < 0 || ty >= this.h) { return Empty; }
+        return this.tiles[ty * this.w + tx];
+    }
+    public void Set(int tx, int ty, int v) { if (tx >= 0 && tx < this.w && ty >= 0 && ty < this.h) { this.tiles[ty * this.w + tx] = v; } }
+    public void Restore() {
+        for (int i = 0; i < this.tiles.Length; i = i + 1) { this.tiles[i] = this.orig[i]; }
+        this.sw = 0; this.gateT = 0; this.time = 0;
+        for (int i = 0; i < this.crystals.Count; i = i + 1) { this.crystals[i].timer = 0; }
+        for (int i = 0; i < this.orbs.Count; i = i + 1) { this.orbs[i].cd = 0; }
+        for (int i = 0; i < this.switches.Count; i = i + 1) { this.switches[i].cd = 0; }
+        this.TickPlats(0);
+    }
+    public double PixW() { return this.w * Tun.T; }
+    public double PixH() { return this.h * Tun.T; }
+
+    // 当前是否实心（对"非跃迁中"的玩家/敌人）
+    public bool SolidNow(int t) {
+        if (t == Solid || t == Crack || t == Spring) { return true; }
+        if (t == BlockA) { return this.sw == 0; }
+        if (t == BlockB) { return this.sw == 1; }
+        if (t == Gate) { return this.gateT <= 0; }
+        return false;
+    }
+
+    public void TickPlats(double dt) {
+        for (int i = 0; i < this.plats.Count; i = i + 1) {
+            Plat p = this.plats[i];
+            p.px = p.x; p.py = p.y;
+            p.At(this.time);
+            if (dt == 0) { p.px = p.x; p.py = p.y; }
+        }
+    }
+    public void Advance(double dt) {
+        this.time = this.time + dt;
+        if (this.gateT > 0) { this.gateT = this.gateT - dt; }
+        for (int i = 0; i < this.crystals.Count; i = i + 1) { Crystal k = this.crystals[i]; if (k.timer > 0) { k.timer = k.timer - dt; } }
+        for (int i = 0; i < this.orbs.Count; i = i + 1) { Orb o = this.orbs[i]; if (o.cd > 0) { o.cd = o.cd - dt; } }
+        for (int i = 0; i < this.switches.Count; i = i + 1) { Switch s = this.switches[i]; if (s.cd > 0) { s.cd = s.cd - dt; } }
+        this.TickPlats(dt);
+    }
+
+    // 段式拼接构建
+    public static Level Build(string name, string sub, int biome, double par, List<string[]> chunks, List<Sign> signs) {
+        Level lv = new Level();
+        lv.name = name; lv.sub = sub; lv.biome = biome; lv.parTime = par;
+        int rows = 0;
+        for (int c = 0; c < chunks.Count; c = c + 1) { if (chunks[c].Length > rows) { rows = chunks[c].Length; } }
+        if (rows < 18) { rows = 18; }
+        List<string> lines = new List<string>();
+        for (int r = 0; r < rows; r = r + 1) { lines.Add(""); }
+        for (int c = 0; c < chunks.Count; c = c + 1) {
+            string[] ch = chunks[c];
+            int cw = 0;
+            for (int r = 0; r < ch.Length; r = r + 1) { if (ch[r].Length > cw) { cw = ch[r].Length; } }
+            int pad = rows - ch.Length;
+            for (int r = 0; r < rows; r = r + 1) {
+                string s = r >= pad ? ch[r - pad] : "";
+                while (s.Length < cw) { s = s + "."; }
+                lines[r] = lines[r] + s;
+            }
+        }
+        lv.h = rows; lv.w = lines[0].Length;
+        lv.tiles = new int[lv.w * lv.h];
+        lv.orig = new int[lv.w * lv.h];
+        lv.markX = new int[10]; lv.markY = new int[10];
+        double T = Tun.T;
+        for (int y = 0; y < lv.h; y = y + 1) {
+            string s = lines[y];
+            for (int x = 0; x < lv.w; x = x + 1) {
+                char ch = s[x];
+                int v = Empty;
+                double cx = x * T + T / 2; double cy = y * T + T / 2;
+                if (ch == '#') { v = Solid; }
+                else if (ch == '=') { v = OneWay; }
+                else if (ch == '^') { v = Spike; }
+                else if (ch == 'v') { v = SpikeDown; }
+                else if (ch == 'P') { v = Phase; }
+                else if (ch == 'C') { v = Crack; }
+                else if (ch == 'S') { v = Spring; }
+                else if (ch == 'L') { v = Lava; }
+                else if (ch == 'H') { v = Fake; }
+                else if (ch == 'a') { v = BlockA; }
+                else if (ch == 'b') { v = BlockB; }
+                else if (ch == 'D') { v = Gate; }
+                else if (ch == 'o') { Pickup p = new Pickup(); p.x = cx; p.y = cy; lv.pickups.Add(p); lv.shardTotal = lv.shardTotal + 1; }
+                else if (ch == '*') { Pickup p = new Pickup(); p.x = cx; p.y = cy; p.kind = 1; lv.pickups.Add(p); lv.starTotal = lv.starTotal + 1; }
+                else if (ch == 'M') { Pickup p = new Pickup(); p.x = cx; p.y = cy; p.kind = 2; lv.pickups.Add(p); lv.memTotal = lv.memTotal + 1; }
+                else if (ch == 'R') { Crystal k = new Crystal(); k.x = cx; k.y = cy; lv.crystals.Add(k); }
+                else if (ch == 'g') { Orb o = new Orb(); o.x = cx; o.y = cy; lv.orbs.Add(o); }
+                else if (ch == 'T' || ch == 'Y') { Switch w = new Switch(); w.x = cx; w.y = cy; w.kind = ch == 'T' ? 0 : 1; lv.switches.Add(w); }
+                else if (ch == 'K') { lv.checkX.Add(cx); lv.checkY.Add(y * T + T); }
+                else if (ch >= '1' && ch <= '9') { int mi = (int)ch - 48; lv.markX[mi] = x; lv.markY[mi] = y; }
+                else if (ch == '@') { lv.startX = cx; lv.startY = y * T + T; }
+                else if (ch == 'G') { lv.goalX = cx; lv.goalY = y * T + T; }
+                else if (ch == 'e' || ch == 'f' || ch == 'x' || ch == 'u') {
+                    Enemy e = new Enemy();
+                    e.kind = ch == 'e' ? 0 : (ch == 'f' ? 1 : (ch == 'x' ? 2 : 3));
+                    e.sx = cx;
+                    if (ch == 'f') { e.sy = cy; } else if (ch == 'u') { e.sy = y * T + e.H() / 2; } else { e.sy = y * T + T - e.H() / 2; }
+                    e.Reset();
+                    lv.enemies.Add(e);
+                }
+                lv.tiles[y * lv.w + x] = v;
+                lv.orig[y * lv.w + x] = v;
+            }
+        }
+        for (int i = 0; i < signs.Count; i = i + 1) {
+            Sign sg = signs[i];
+            sg.x = sg.x * T + T / 2; sg.y = sg.y * T + T;
+            lv.signs.Add(sg);
+        }
+        return lv;
+    }
+
+    public static Sign S(int col, int row, string text) { Sign s = new Sign(); s.x = col; s.y = row; s.text = text; return s; }
+    // 移动平台：列/行（瓦片）起点，宽（格），位移（格），周期（秒）
+    public Level Plat(int col, int row, int wTiles, double dxTiles, double dyTiles, double period, double phase) {
+        Plat p = new Plat();
+        p.x0 = col * Tun.T; p.y0 = row * Tun.T; p.w = wTiles * Tun.T; p.dx = dxTiles * Tun.T; p.dy = dyTiles * Tun.T;
+        p.period = period; p.phase = phase;
+        p.At(0); p.px = p.x; p.py = p.y;
+        this.plats.Add(p);
+        return this;
+    }
+    // 以段内数字标记为起点的移动平台
+    public Level PlatM(int mark, int wTiles, double dxTiles, double dyTiles, double period, double phase) {
+        return this.Plat(this.markX[mark], this.markY[mark], wTiles, dxTiles, dyTiles, period, phase);
+    }
+    public Level SetBoss(int type) { this.boss = type; return this; }
+    public Level Chase(double speed) { this.chaseSpeed = speed; return this; }
+}
+
+// 玩家物理。重力翻转时在"镜像空间"里模拟：物理 y 轴上下翻转，瓦片按行镜像。
+public class Player {
+    public double x; public double y;      // 物理空间脚底中点
+    public double vx; public double vy;
+    public bool onGround;
+    public bool face = true;
+    public bool flipped;
+    public double coyote; public double buffer;
+    public bool jumping;
+    public int blinks = 1;
+    public bool infinite;                  // 辅助模式：无限跃迁
+    public double blinkT; public double blinkDx; public double blinkDy; public double blinkExtra;
+    public double blinkSx; public double blinkSy;   // 真实空间起点（画残影）
+    public bool pounding; public double poundHang;
+    public int ride = -1;
+    public bool sim;
+    public bool evJump; public bool evLand; public bool evBlink; public bool evSpring; public bool evPoundLand;
+    public bool evRefresh; public bool evBreak; public bool evDie; public bool evFlip; public bool evSwitch; public bool evGate; public double landSpeed;
+    public int breakX; public int breakY; public string dieWhy;
+
+    public double L() { return this.x - Tun.PW / 2; }
+    public double R() { return this.x + Tun.PW / 2; }
+    public double Top() { return this.y - Tun.PH; }
+    public bool Blinking() { return this.blinkT > 0; }
+
+    // 真实空间
+    public double RealCY(Level lv) { return this.flipped ? lv.PixH() - this.y + Tun.PH / 2 : this.y - Tun.PH / 2; }
+    public double RealFeet(Level lv) { return this.flipped ? lv.PixH() - this.y : this.y; }
+    public double MirY(Level lv, double realY) { return this.flipped ? lv.PixH() - realY : realY; }
+
+    public void Spawn(double sx, double sy) {
+        this.x = sx; this.y = sy; this.vx = 0; this.vy = 0; this.flipped = false;
+        this.onGround = true; this.blinks = 1; this.blinkT = 0; this.pounding = false; this.ride = -1;
+        this.coyote = 0; this.buffer = 0; this.jumping = false;
+    }
+
+    public void Flip(Level lv) {
+        double cy = this.RealCY(lv);
+        this.flipped = !this.flipped;
+        // 中心不变
+        this.y = this.flipped ? lv.PixH() - cy + Tun.PH / 2 : cy + Tun.PH / 2;
+        this.vy = -this.vy * 0.4;
+        this.onGround = false; this.ride = -1; this.jumping = false; this.pounding = false;
+        this.blinks = 1;
+    }
+
+    int AtP(Level lv, int tx, int ty) {
+        if (!this.flipped) { return lv.At(tx, ty); }
+        int t = lv.At(tx, lv.h - 1 - ty);
+        if (ty < 0 || ty >= lv.h) { t = Level.Empty; if (tx < 0 || tx >= lv.w) { t = Level.Solid; } }
+        if (t == Level.Spike) { return Level.SpikeDown; }
+        if (t == Level.SpikeDown) { return Level.Spike; }
+        if (t == Level.OneWay) { return Level.Empty; }
+        return t;
+    }
+
+    bool SolidFor(Level lv, int t, bool falling, double prevBottom, int ty) {
+        if (t == Level.Phase) { return !this.Blinking(); }
+        if (t == Level.OneWay) { return falling && prevBottom <= ty * Tun.T + 0.01; }
+        return lv.SolidNow(t);
+    }
+
+    public void Step(Level lv, PInput inp, double dt) {
+        this.evJump = false; this.evLand = false; this.evBlink = false; this.evSpring = false; this.evPoundLand = false;
+        this.evRefresh = false; this.evBreak = false; this.evDie = false; this.evFlip = false; this.evSwitch = false; this.evGate = false;
+        int dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+        int vdir = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
+        if (this.flipped) { vdir = -vdir; }
+        if (inp.jumpPressed) { this.buffer = Tun.Buffer; }
+        else if (this.buffer > 0) { this.buffer = this.buffer - dt; }
+        if (this.onGround) { this.coyote = Tun.Coyote; } else if (this.coyote > 0) { this.coyote = this.coyote - dt; }
+
+        // 随平台移动
+        if (this.ride >= 0 && this.ride < lv.plats.Count && !this.Blinking()) {
+            Plat pl = lv.plats[this.ride];
+            double ptop = this.PlatTop(lv, pl);
+            if (this.R() > pl.x && this.L() < pl.x + pl.w && Math.Abs(this.y - this.PlatTopPrev(lv, pl)) < 3) {
+                this.x = this.x + (pl.x - pl.px);
+                this.y = ptop;
+                this.onGround = true;
+            } else { this.ride = -1; }
+        }
+
+        if (inp.blinkPressed && (this.blinks > 0 || this.infinite) && !this.Blinking()) {
+            double dx = dir; double dy = vdir;
+            if (dx == 0 && dy == 0) { dx = this.face ? 1 : -1; }
+            if (dy > 0 && this.onGround) { dy = 0; if (dx == 0) { dx = this.face ? 1 : -1; } }
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            this.blinkDx = dx / len; this.blinkDy = dy / len;
+            this.blinkT = Tun.BlinkTime; this.blinkExtra = 0.25;
+            this.blinkSx = this.x; this.blinkSy = this.RealFeet(lv);
+            if (!this.infinite) { this.blinks = this.blinks - 1; }
+            this.pounding = false; this.jumping = false; this.ride = -1;
+            this.evBlink = true;
+            if (dx != 0) { this.face = dx > 0; }
+        }
+
+        if (this.Blinking()) {
+            double sp = Tun.BlinkDist / Tun.BlinkTime;
+            this.vx = this.blinkDx * sp; this.vy = this.blinkDy * sp;
+            this.blinkT = this.blinkT - dt;
+            double ox = this.x; double oy = this.y;
+            this.MoveX(lv, this.vx * dt);
+            this.MoveY(lv, this.vy * dt);
+            if (this.blinkT <= 0) {
+                if (this.InPhase(lv) && this.blinkExtra > 0) {
+                    this.blinkT = dt * 0.5; this.blinkExtra = this.blinkExtra - dt;
+                } else {
+                    this.blinkT = 0;
+                    if (this.InPhase(lv)) { this.x = this.blinkSx; this.y = this.MirY(lv, this.blinkSy); }
+                    this.vx = this.blinkDx * Tun.RunMax;
+                    this.vy = this.blinkDy > 0 ? this.blinkDy * 500 : this.blinkDy * 420;
+                }
+            }
+        } else {
+            if (this.pounding) {
+                this.vx = this.vx * Math.Max(0, 1 - 10 * dt);
+            } else if (dir != 0) {
+                double acc = this.onGround ? Tun.AccG : Tun.AccA;
+                if (this.vx * dir < 0) { acc = acc * 1.8; }
+                this.vx = this.vx + dir * acc * dt;
+                if (this.vx > Tun.RunMax) { this.vx = Math.Max(Tun.RunMax, this.vx - Tun.FricG * dt); }
+                if (this.vx < -Tun.RunMax) { this.vx = Math.Min(-Tun.RunMax, this.vx + Tun.FricG * dt); }
+                this.face = dir > 0;
+            } else {
+                double fr = (this.onGround ? Tun.FricG : Tun.FricA) * dt;
+                if (this.vx > fr) { this.vx = this.vx - fr; } else if (this.vx < -fr) { this.vx = this.vx + fr; } else { this.vx = 0; }
+            }
+            if (this.buffer > 0 && (this.onGround || this.coyote > 0) && !this.pounding) {
+                this.vy = -Tun.JumpV; this.onGround = false; this.coyote = 0; this.buffer = 0;
+                this.jumping = true; this.evJump = true; this.ride = -1;
+            }
+            if (inp.downPressed && !this.onGround && !this.pounding) {
+                this.pounding = true; this.poundHang = 0.07; this.vy = 0; this.jumping = false;
+            }
+            if (this.pounding) {
+                if (this.poundHang > 0) { this.poundHang = this.poundHang - dt; this.vy = 0; }
+                else { this.vy = Tun.PoundV; }
+            } else {
+                double g = Tun.Grav;
+                if (this.jumping && !inp.jumpHeld && this.vy < 0) { this.jumping = false; this.vy = this.vy * 0.45; }
+                if (this.vy > -90 && this.vy < 90 && inp.jumpHeld) { g = g * 0.55; }
+                this.vy = this.vy + g * dt;
+                if (this.vy > Tun.FallMax) { this.vy = Tun.FallMax; }
+                if (this.vy >= 0) { this.jumping = false; }
+            }
+            if (this.ride >= 0) { this.vy = 0; }
+            this.MoveX(lv, this.vx * dt);
+            if (this.ride < 0) { this.MoveY(lv, this.vy * dt); }
+        }
+
+        double rcx = this.x; double rcy = this.RealCY(lv);
+        // 跃迁晶
+        if (this.blinks == 0) {
+            for (int i = 0; i < lv.crystals.Count; i = i + 1) {
+                Crystal k = lv.crystals[i];
+                if (k.timer > 0) { continue; }
+                if (Math.Abs(k.x - rcx) < 26 && Math.Abs(k.y - rcy) < 30) { k.timer = 2.6; this.blinks = 1; this.evRefresh = true; }
+            }
+        }
+        // 重力翻转球
+        for (int i = 0; i < lv.orbs.Count; i = i + 1) {
+            Orb o = lv.orbs[i];
+            if (o.cd > 0) { continue; }
+            if (Math.Abs(o.x - rcx) < 26 && Math.Abs(o.y - rcy) < 30) { o.cd = 1.0; this.Flip(lv); this.evFlip = true; rcy = this.RealCY(lv); }
+        }
+        // 开关
+        for (int i = 0; i < lv.switches.Count; i = i + 1) {
+            Switch s = lv.switches[i];
+            if (Math.Abs(s.x - rcx) < 26 && Math.Abs(s.y - rcy) < 30) {
+                if (s.cd <= 0) {
+                    if (s.kind == 0) {
+                        int old = lv.sw;
+                        lv.sw = 1 - lv.sw;
+                        if (this.Overlapping(lv)) { lv.sw = old; } else { this.evSwitch = true; }
+                    } else {
+                        if (lv.gateT <= 0) { this.evGate = true; }
+                        lv.gateT = Tun.GateDur;
+                    }
+                }
+                s.cd = 0.4;   // 站在上面不会反复触发
+            }
+        }
+        // 限时门关闭时把人夹住：顺延开启
+        if (lv.gateT > 0 && lv.gateT < 0.05 && this.OverlapType(lv, Level.Gate)) { lv.gateT = 0.05; }
+        // 尖刺与熔岩
+        if (!this.Blinking()) {
+            int x0 = (int)Math.Floor((this.L() + 3) / Tun.T); int x1 = (int)Math.Floor((this.R() - 3) / Tun.T);
+            int y0 = (int)Math.Floor((this.Top() + 3) / Tun.T); int y1 = (int)Math.Floor((this.y - 1) / Tun.T);
+            for (int ty = y0; ty <= y1; ty = ty + 1) {
+                for (int tx = x0; tx <= x1; tx = tx + 1) {
+                    int t = this.AtP(lv, tx, ty);
+                    if (t == Level.Spike && this.y > ty * Tun.T + Tun.T * 0.5) { this.evDie = true; this.dieWhy = "尖刺"; }
+                    if (t == Level.SpikeDown && this.Top() < ty * Tun.T + Tun.T * 0.5) { this.evDie = true; this.dieWhy = "尖刺"; }
+                }
+            }
+            // 熔岩：真实空间里下方 70% 致命
+            int rx0 = (int)Math.Floor((this.L() + 3) / Tun.T); int rx1 = (int)Math.Floor((this.R() - 3) / Tun.T);
+            double rtop = rcy - Tun.PH / 2 + 3; double rbot = rcy + Tun.PH / 2 - 1;
+            for (int ty = (int)Math.Floor(rtop / Tun.T); ty <= (int)Math.Floor(rbot / Tun.T); ty = ty + 1) {
+                for (int tx = rx0; tx <= rx1; tx = tx + 1) {
+                    if (lv.At(tx, ty) == Level.Lava && rbot > ty * Tun.T + Tun.T * 0.3) { this.evDie = true; this.dieWhy = "熔岩"; }
+                }
+            }
+        }
+        if (this.Top() > lv.PixH() + 20) { this.evDie = true; this.dieWhy = this.flipped ? "飘出天际" : "坠落"; }
+    }
+
+    double PlatTop(Level lv, Plat p) { return this.flipped ? lv.PixH() - (p.y + Tun.PlatH) : p.y; }
+    double PlatTopPrev(Level lv, Plat p) { return this.flipped ? lv.PixH() - (p.py + Tun.PlatH) : p.py; }
+
+    bool Overlapping(Level lv) {
+        int x0 = (int)Math.Floor((this.L() + 0.5) / Tun.T); int x1 = (int)Math.Floor((this.R() - 0.5) / Tun.T);
+        int y0 = (int)Math.Floor((this.Top() + 0.5) / Tun.T); int y1 = (int)Math.Floor((this.y - 0.5) / Tun.T);
+        for (int ty = y0; ty <= y1; ty = ty + 1) { for (int tx = x0; tx <= x1; tx = tx + 1) { if (lv.SolidNow(this.AtP(lv, tx, ty))) { return true; } } }
+        return false;
+    }
+    bool OverlapType(Level lv, int want) {
+        int x0 = (int)Math.Floor((this.L() + 0.5) / Tun.T); int x1 = (int)Math.Floor((this.R() - 0.5) / Tun.T);
+        int y0 = (int)Math.Floor((this.Top() + 0.5) / Tun.T); int y1 = (int)Math.Floor((this.y - 0.5) / Tun.T);
+        for (int ty = y0; ty <= y1; ty = ty + 1) { for (int tx = x0; tx <= x1; tx = tx + 1) { if (this.AtP(lv, tx, ty) == want) { return true; } } }
+        return false;
+    }
+    bool InPhase(Level lv) { return this.OverlapType(lv, Level.Phase); }
+
+    void MoveX(Level lv, double d) {
+        if (d == 0) { return; }
+        this.x = this.x + d;
+        int y0 = (int)Math.Floor((this.Top() + 0.01) / Tun.T); int y1 = (int)Math.Floor((this.y - 0.01) / Tun.T);
+        if (d > 0) {
+            int tx = (int)Math.Floor((this.R() - 0.01) / Tun.T);
+            for (int ty = y0; ty <= y1; ty = ty + 1) {
+                if (this.SolidFor(lv, this.AtP(lv, tx, ty), false, 0, ty)) { this.x = tx * Tun.T - Tun.PW / 2; if (!this.Blinking()) { this.vx = 0; } return; }
+            }
+        } else {
+            int tx = (int)Math.Floor((this.L() + 0.01) / Tun.T);
+            for (int ty = y0; ty <= y1; ty = ty + 1) {
+                if (this.SolidFor(lv, this.AtP(lv, tx, ty), false, 0, ty)) { this.x = (tx + 1) * Tun.T + Tun.PW / 2; if (!this.Blinking()) { this.vx = 0; } return; }
+            }
+        }
+    }
+
+    void MoveY(Level lv, double d) {
+        bool wasGround = this.onGround;
+        double prevBottom = this.y;
+        this.y = this.y + d;
+        int x0 = (int)Math.Floor((this.L() + 0.01) / Tun.T); int x1 = (int)Math.Floor((this.R() - 0.01) / Tun.T);
+        this.onGround = false;
+        if (d >= 0) {
+            // 移动平台（单向）
+            if (!this.Blinking()) {
+                for (int i = 0; i < lv.plats.Count; i = i + 1) {
+                    Plat pl = lv.plats[i];
+                    double top = this.PlatTop(lv, pl);
+                    double topPrev = this.PlatTopPrev(lv, pl);
+                    if (this.R() > pl.x + 2 && this.L() < pl.x + pl.w - 2 && prevBottom <= Math.Max(top, topPrev) + 1 && this.y >= top) {
+                        this.y = top; this.ride = i;
+                        double sp = this.vy;
+                        if (this.pounding) { this.evPoundLand = true; this.pounding = false; }
+                        this.vy = 0; this.onGround = true; this.landSpeed = sp; this.blinks = 1;
+                        if (!wasGround) { this.evLand = true; }
+                        return;
+                    }
+                }
+            }
+            int ty = (int)Math.Floor((this.y - 0.001) / Tun.T);
+            if (d == 0) { ty = (int)Math.Floor((this.y + 0.5) / Tun.T); }
+            int hitT = -1;
+            for (int tx = x0; tx <= x1; tx = tx + 1) {
+                int t = this.AtP(lv, tx, ty);
+                if (this.SolidFor(lv, t, true, prevBottom, ty) && prevBottom <= ty * Tun.T + 0.5) {
+                    if (hitT < 0 || t == Level.Spring || (t == Level.Crack && hitT != Level.Spring)) { hitT = t; }
+                }
+            }
+            if (hitT >= 0) {
+                this.y = ty * Tun.T;
+                double sp = this.vy;
+                if (this.Blinking()) { this.vy = 0; this.onGround = true; return; }
+                if (hitT == Level.Spring) {
+                    this.vy = this.pounding ? -Tun.SpringPoundV : -Tun.SpringV;
+                    this.evSpring = true; this.pounding = false; this.jumping = false; this.blinks = 1;
+                    return;
+                }
+                if (this.pounding) {
+                    this.evPoundLand = true; this.pounding = false;
+                    bool broke = false;
+                    if (!this.sim) {
+                        for (int tx = x0; tx <= x1; tx = tx + 1) {
+                            if (this.AtP(lv, tx, ty) == Level.Crack) {
+                                int ry = this.flipped ? lv.h - 1 - ty : ty;
+                                lv.Set(tx, ry, Level.Empty); broke = true; this.breakX = tx; this.breakY = ry;
+                            }
+                        }
+                    }
+                    if (broke) { this.evBreak = true; this.pounding = true; this.vy = Tun.PoundV * 0.7; return; }
+                }
+                this.vy = 0; this.onGround = true; this.landSpeed = sp;
+                if (!wasGround) { this.evLand = true; }
+                this.blinks = 1;
+            }
+        } else {
+            int ty = (int)Math.Floor((this.Top() + 0.01) / Tun.T);
+            for (int tx = x0; tx <= x1; tx = tx + 1) {
+                int t = this.AtP(lv, tx, ty);
+                if (t != Level.OneWay && this.SolidFor(lv, t, false, 0, ty)) {
+                    this.y = (ty + 1) * Tun.T + Tun.PH;
+                    if (!this.Blinking()) { this.vy = 0; this.jumping = false; }
+                    return;
+                }
+            }
+        }
+    }
+}

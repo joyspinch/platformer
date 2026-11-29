@@ -1,0 +1,538 @@
+using System;
+using System.Collections.Generic;
+using Kit;
+
+namespace Pf;
+
+// 群系色板
+public class Biome {
+    public int skyTop; public int skyBot; public int far; public int mid; public int near;
+    public int body; public int dark; public int cap; public int capHi; public int accent; public int glow;
+    public static Biome Of(int i) {
+        Biome b = new Biome();
+        if (i == 0) {
+            b.skyTop = 0xFF2E3D72; b.skyBot = 0xFFF4B48C; b.far = 0xFF7B78A8; b.mid = 0xFF55708A; b.near = 0xFF2F5552;
+            b.body = 0xFF6B4A3A; b.dark = 0xFF4A3029; b.cap = 0xFF5FAE4E; b.capHi = 0xFF9BDC6A; b.accent = 0xFFFFC56B; b.glow = 0xFFFFE2A8;
+        } else if (i == 1) {
+            b.skyTop = 0xFF0C0A1C; b.skyBot = 0xFF2A1D4A; b.far = 0xFF241E46; b.mid = 0xFF1C1838; b.near = 0xFF14112A;
+            b.body = 0xFF3A3558; b.dark = 0xFF242040; b.cap = 0xFF4FD6D0; b.capHi = 0xFFA6FFF4; b.accent = 0xFF7DF2FF; b.glow = 0xFF7DF2FF;
+        } else if (i == 3) {
+            b.skyTop = 0xFF1C0E0C; b.skyBot = 0xFF5A2616; b.far = 0xFF3A1E18; b.mid = 0xFF2C1612; b.near = 0xFF1E0F0C;
+            b.body = 0xFF5E4038; b.dark = 0xFF3A2620; b.cap = 0xFFC8843E; b.capHi = 0xFFFFC27A; b.accent = 0xFFFF8A3A; b.glow = 0xFFFFB070;
+        } else if (i == 4) {
+            b.skyTop = 0xFF05030C; b.skyBot = 0xFF1C0E36; b.far = 0xFF1A1030; b.mid = 0xFF140C26; b.near = 0xFF0C0818;
+            b.body = 0xFF2C2648; b.dark = 0xFF1A1630; b.cap = 0xFFB08CFF; b.capHi = 0xFFE6D6FF; b.accent = 0xFFE0B0FF; b.glow = 0xFFD0B8FF;
+        } else {
+            b.skyTop = 0xFF081226; b.skyBot = 0xFF2C557C; b.far = 0xFF3C5C82; b.mid = 0xFF2A4566; b.near = 0xFF1A2E48;
+            b.body = 0xFF56677E; b.dark = 0xFF3A4860; b.cap = 0xFFE6F2FF; b.capHi = 0xFFFFFFFF; b.accent = 0xFFB4E4FF; b.glow = 0xFFCFF0FF;
+        }
+        return b;
+    }
+}
+
+public class Art {
+    public static int Hash(int x, int y) {
+        int h = x * 374761393 + y * 668265263;
+        h = (h ^ (h >> 13)) * 1274126177;
+        return (h ^ (h >> 16)) & 0x7FFFFFFF;
+    }
+
+    // 实心三角形（逐物理像素行扫描）
+    public static void Tri(double x0, double y0, double x1, double y1, double x2, double y2, int col) {
+        double ax = G.tx + x0 * G.k; double ay = G.ty + y0 * G.k;
+        double bx = G.tx + x1 * G.k; double by = G.ty + y1 * G.k;
+        double cx = G.tx + x2 * G.k; double cy = G.ty + y2 * G.k;
+        if (ay > by) { double t = ax; ax = bx; bx = t; t = ay; ay = by; by = t; }
+        if (ay > cy) { double t = ax; ax = cx; cx = t; t = ay; ay = cy; cy = t; }
+        if (by > cy) { double t = bx; bx = cx; cx = t; t = by; by = cy; cy = t; }
+        int ys = (int)Math.Floor(ay + 0.5); int ye = (int)Math.Floor(cy + 0.5);
+        for (int y = ys; y < ye; y = y + 1) {
+            double fy = y + 0.5;
+            double xa = ax + (cx - ax) * (fy - ay) / Math.Max(0.0001, cy - ay);
+            double xb;
+            if (fy < by) { xb = ax + (bx - ax) * (fy - ay) / Math.Max(0.0001, by - ay); }
+            else { xb = bx + (cx - bx) * (fy - by) / Math.Max(0.0001, cy - by); }
+            if (xa > xb) { double t = xa; xa = xb; xb = t; }
+            int l = (int)Math.Floor(xa + 0.5); int r = (int)Math.Floor(xb + 0.5);
+            if (r > l) { G.c.FillRect(l, y, r - l, 1, col); }
+        }
+    }
+
+    public static void Star(double cx, double cy, double r, double rot, int col) {
+        double ri = r * 0.45;
+        for (int i = 0; i < 5; i = i + 1) {
+            double a0 = rot + i * Math.PI * 2 / 5 - Math.PI / 2;
+            double a1 = a0 + Math.PI / 5; double am = a0 - Math.PI / 5;
+            Art.Tri(cx, cy, cx + Math.Cos(a0) * r, cy + Math.Sin(a0) * r, cx + Math.Cos(a1) * ri, cy + Math.Sin(a1) * ri, col);
+            Art.Tri(cx, cy, cx + Math.Cos(a0) * r, cy + Math.Sin(a0) * r, cx + Math.Cos(am) * ri, cy + Math.Sin(am) * ri, col);
+        }
+    }
+
+    // ---------------- 背景 ----------------
+    static double Ridge(double x, int seed, double amp, double scale) {
+        double s = seed * 1.37;
+        return amp * (0.5 * Math.Sin(x / scale + s) + 0.3 * Math.Sin(x / (scale * 0.47) + s * 2.1) + 0.2 * Math.Sin(x / (scale * 0.21) + s * 3.7));
+    }
+
+    public static void Sky(int biome, double camX, double camY, double time) {
+        Biome b = Biome.Of(biome);
+        double L = -G.ox; double Wd = G.stageW; double T0 = -G.oy; double Hd = G.stageH;
+        G.VGrad(L, T0, Wd, Hd, b.skyTop, b.skyBot);
+        if (biome == 0) {
+            G.Glow(940 - camX * 0.02, 300, 260, 0xFFFFD9A0, 120);
+            G.Circle(940 - camX * 0.02, 300, 54, 0xFFFFE9C4);
+        } else if (biome == 2) {
+            for (int i = 0; i < 70; i = i + 1) {
+                double sx = (Art.Hash(i, 7) % 1400) - camX * 0.01; double sy = Art.Hash(i, 11) % 380;
+                sx = sx - Math.Floor((sx - L) / 1400) * 1400;
+                double tw = 0.5 + 0.5 * Math.Sin(time * 2 + i);
+                G.Rect(sx, sy, 2, 2, G.A(0xFFFFFFFF, 0.3 + 0.6 * tw));
+            }
+            // 极光
+            for (int k = 0; k < 3; k = k + 1) {
+                int col = k == 1 ? 0xFF7DF2C8 : 0xFF6FB8FF;
+                for (double x = L; x < L + Wd; x = x + 12) {
+                    double y = 120 + k * 36 + Math.Sin((x + camX * 0.05) / 160 + time * 0.4 + k) * 40;
+                    G.Rect(x, y, 12, 60, G.A(col, 0.06));
+                    G.Rect(x, y + 14, 12, 26, G.A(col, 0.07));
+                }
+            }
+        } else if (biome == 3) {
+            G.VGrad(L, 420, Wd, 400, 0x00FF6A20, 0x60FF6A20);
+            for (int i = 0; i < 9; i = i + 1) {
+                double gx = (Art.Hash(i, 31) % 1500) - camX * 0.08;
+                gx = gx - Math.Floor((gx - L + 100) / 1500) * 1500;
+                double gy = 120 + Art.Hash(i, 33) % 300; double gr = 40 + Art.Hash(i, 35) % 50;
+                Art.Gear(gx, gy, gr, time * (i % 2 == 0 ? 0.4 : -0.3), 0x40FFB070);
+            }
+            for (int i = 0; i < 30; i = i + 1) {
+                double ex = (Art.Hash(i, 41) % 1400) - camX * 0.2; ex = ex - Math.Floor((ex - L) / 1400) * 1400;
+                double ey = 720 - ((time * (30 + i % 20) + Art.Hash(i, 43)) % 700);
+                G.Rect(ex, ey, 3, 3, G.A(0xFFFFA040, 0.6));
+            }
+        } else if (biome == 4) {
+            for (int i = 0; i < 120; i = i + 1) {
+                double sx = (Art.Hash(i, 51) % 1400) - camX * 0.02; sx = sx - Math.Floor((sx - L) / 1400) * 1400;
+                double sy = Art.Hash(i, 53) % 720;
+                double tw = 0.5 + 0.5 * Math.Sin(time * 1.7 + i);
+                G.Rect(sx, sy, 2, 2, G.A(0xFFE6D6FF, 0.25 + 0.6 * tw));
+            }
+            G.Glow(380 - camX * 0.03, 220, 340, 0x507A3CFF, 120);
+            G.Glow(980 - camX * 0.04, 360, 300, 0x40FF4FB0, 110);
+            G.Glow(700 - camX * 0.02, 120, 220, 0x304FB8FF, 110);
+        } else {
+            for (int i = 0; i < 40; i = i + 1) {
+                double sx = (Art.Hash(i, 3) % 1500) - camX * 0.05;
+                sx = sx - Math.Floor((sx - L) / 1500) * 1500;
+                double sy = 80 + Art.Hash(i, 5) % 520;
+                double tw = 0.5 + 0.5 * Math.Sin(time * 1.5 + i * 0.7);
+                G.Glow(sx, sy, 8, G.A(0xFF7DF2FF, 0.4 + 0.4 * tw), 160);
+            }
+        }
+        double baseY = 720 - camY * 0.2;
+        Art.Layer(L, Wd, camX * 0.12, baseY - 150, 170, 280, 1, b.far, biome == 2 ? 0xFFDCEBFF : 0, biome);
+        if (biome == 0) { G.VGrad(L, baseY - 260, Wd, 200, 0x00FFFFFF, 0x40FFE6D0); }
+        Art.Layer(L, Wd, camX * 0.28, baseY - 70, 120, 170, 2, b.mid, biome == 2 ? 0xFFB8D0EA : 0, biome);
+        if (biome == 1) {
+            // 洞顶钟乳
+            for (double x = L - 40; x < L + Wd + 40; x = x + 20) {
+                double wx = x + camX * 0.28;
+                int hsh = Art.Hash((int)Math.Floor(wx / 20), 9);
+                double len = 30 + hsh % 110;
+                double sx = x - (wx - Math.Floor(wx / 20) * 20);
+                Art.Tri(sx, -G.oy - 2, sx + 20, -G.oy - 2, sx + 10, len, b.mid);
+            }
+        }
+        Art.Trees(L, Wd, camX * 0.5, baseY + 10, biome, b.near);
+    }
+
+    static void Layer(double L, double Wd, double off, double bse, double amp, double scale, int seed, int col, int snow, int biome) {
+        double step = 6;
+        for (double x = L; x < L + Wd + step; x = x + step) {
+            double wx = x + off;
+            double h = Art.Ridge(wx, seed, amp, scale) + amp * 0.6;
+            if (biome == 1) { h = Math.Abs(Art.Ridge(wx, seed, amp, scale * 0.5)) * 1.4 + 30; }
+            double top = bse - h;
+            G.Rect(x, top, step + 0.5, 900 - top, col);
+            if (snow != 0 && h > amp * 0.75) { G.Rect(x, top, step + 0.5, (h - amp * 0.75) * 0.6 + 3, snow); }
+        }
+    }
+
+    static void Trees(double L, double Wd, double off, double bse, int biome, int col) {
+        double sp = 46;
+        double start = Math.Floor((L + off) / sp) * sp;
+        for (double wx = start; wx < L + off + Wd + sp; wx = wx + sp) {
+            int hs = Art.Hash((int)(wx / sp), 21);
+            double x = wx - off + (hs % 20);
+            double hgt = 70 + hs % 90;
+            if (biome == 0) {
+                Art.Tri(x - 22, bse, x + 22, bse, x, bse - hgt, col);
+                Art.Tri(x - 17, bse - hgt * 0.4, x + 17, bse - hgt * 0.4, x, bse - hgt - 18, col);
+            } else if (biome == 3) {
+                G.Rect(x - 12, bse - hgt, 24, hgt, col);
+                G.Rect(x - 16, bse - hgt, 32, 8, col);
+                if (hs % 2 == 0) { G.Glow(x, bse - hgt - 20, 26, 0x30FFB070, 100); }
+            } else if (biome == 4) {
+                double fy = bse - 200 - hs % 160;
+                Art.Tri(x - 26, fy, x + 26, fy, x, fy + 40 + hs % 30, col);
+                G.Rect(x - 26, fy - 6, 52, 6, 0xFF2C2648);
+                continue;
+            } else if (biome == 1) {
+                Art.Tri(x - 10, bse, x + 10, bse, x + 3, bse - hgt * 0.8, col);
+                if (hs % 3 == 0) { G.Glow(x + 3, bse - hgt * 0.8, 18, 0x607DF2FF, 140); }
+            } else {
+                Art.Tri(x - 20, bse, x + 20, bse, x, bse - hgt, col);
+                Art.Tri(x - 8, bse - hgt * 0.62, x + 8, bse - hgt * 0.62, x, bse - hgt, 0xFFDCEBFF);
+            }
+        }
+        if (biome != 4) { G.Rect(L, bse - 2, Wd, 400, col); }
+    }
+    public static void Gear(double x, double y, double r, double rot, int col) {
+        G.Ring(x, y, r, col, r * 0.18);
+        G.Ring(x, y, r * 0.35, col, r * 0.12);
+        for (int i = 0; i < 8; i = i + 1) {
+            double a = rot + i * Math.PI / 4;
+            G.Line(x + Math.Cos(a) * r, y + Math.Sin(a) * r, x + Math.Cos(a) * (r + r * 0.25), y + Math.Sin(a) * (r + r * 0.25), col, r * 0.22);
+        }
+    }
+
+    // ---------------- 地形 ----------------
+    public static void Tiles(Level lv, int biome, double camX, double camY, double time, bool blinking) {
+        Biome b = Biome.Of(biome);
+        double T = Tun.T;
+        int x0 = (int)Math.Floor((camX - G.ox) / T) - 1; int x1 = (int)Math.Floor((camX - G.ox + G.stageW) / T) + 1;
+        int y0 = (int)Math.Floor((camY - G.oy) / T) - 1; int y1 = (int)Math.Floor((camY - G.oy + G.stageH) / T) + 1;
+        if (x0 < 0) { x0 = 0; } if (x1 >= lv.w) { x1 = lv.w - 1; }
+        if (y0 < 0) { y0 = 0; } if (y1 >= lv.h) { y1 = lv.h - 1; }
+        for (int ty = y0; ty <= y1; ty = ty + 1) {
+            for (int tx = x0; tx <= x1; tx = tx + 1) {
+                int t = lv.At(tx, ty);
+                if (t == Level.Empty) { continue; }
+                double x = tx * T; double y = ty * T;
+                int hs = Art.Hash(tx, ty);
+                if (t == Level.Solid || t == Level.Crack) {
+                    bool topOpen = Art.Open(lv.At(tx, ty - 1)) && ty > 0;
+                    bool lOpen = Art.Open(lv.At(tx - 1, ty)); bool rOpen = Art.Open(lv.At(tx + 1, ty));
+                    bool bOpen = Art.Open(lv.At(tx, ty + 1)) && ty < lv.h - 1;
+                    int body = t == Level.Crack ? G.Lerp(b.body, 0xFFB09070, 0.25) : b.body;
+                    int depthCol = G.Lerp(body, b.dark, Math.Min(1.0, Art.Depth(lv, tx, ty) * 0.34));
+                    G.Rect(x, y, T + 0.5, T + 0.5, depthCol);
+                    if (hs % 5 < 2) { G.Rect(x + 6 + hs % 22, y + 10 + (hs >> 4) % 20, 6, 4, G.A(b.dark, 0.55)); }
+                    if (hs % 7 == 1) { G.Rect(x + 4 + (hs >> 3) % 26, y + 6 + (hs >> 7) % 26, 3, 3, G.A(0xFFFFFFFF, 0.08)); }
+                    if (lOpen) { G.Rect(x, y, 3, T, G.A(0xFFFFFFFF, 0.08)); }
+                    if (rOpen) { G.Rect(x + T - 4, y, 4, T, G.A(0xFF000000, 0.22)); }
+                    if (bOpen) { G.Rect(x, y + T - 5, T, 5, G.A(0xFF000000, 0.3)); }
+                    if (topOpen) {
+                        G.Rect(x, y, T + 0.5, 9, b.cap);
+                        G.Rect(x, y, T + 0.5, 3, b.capHi);
+                        for (int k = 0; k < 4; k = k + 1) {
+                            int hh = Art.Hash(tx * 4 + k, ty);
+                            double bx = x + k * 10 + hh % 6;
+                            double bh = biome == 1 ? 4 + hh % 9 : 3 + hh % 6;
+                            if (biome == 1 && hh % 4 != 0) { continue; }
+                            G.Rect(bx, y + 9, 4, biome == 2 ? 3 + hh % 5 : 4, b.cap);
+                            if (biome == 0) { G.Rect(bx + 1, y - bh, 2, bh, b.capHi); }
+                            if (biome == 1) { Art.Tri(bx, y + 1, bx + 6, y + 1, bx + 3, y - bh * 1.6, G.A(b.accent, 0.85)); }
+                        }
+                    }
+                    if (t == Level.Crack) {
+                        G.Line(x + 8, y + 12, x + 19, y + 22, G.A(0xFF000000, 0.55), 2);
+                        G.Line(x + 19, y + 22, x + 16, y + 34, G.A(0xFF000000, 0.55), 2);
+                        G.Line(x + 19, y + 22, x + 32, y + 18, G.A(0xFF000000, 0.55), 2);
+                        G.RStroke(x + 2, y + 2, T - 4, T - 4, 4, G.A(b.accent, 0.35), 1.5);
+                    }
+                } else if (t == Level.OneWay) {
+                    G.Rect(x + 4, y + 10, 4, 14, G.A(b.dark, 0.8));
+                    G.Rect(x + T - 8, y + 10, 4, 14, G.A(b.dark, 0.8));
+                    G.Rect(x, y, T + 0.5, 11, G.Lerp(b.body, 0xFFC8A070, 0.45));
+                    G.Rect(x, y, T + 0.5, 3, G.Lerp(b.cap, 0xFFFFFFFF, 0.2));
+                    G.Rect(x, y + 9, T + 0.5, 2, G.A(0xFF000000, 0.3));
+                } else if (t == Level.Spike || t == Level.SpikeDown) {
+                    bool up = t == Level.Spike;
+                    int sc = biome == 1 ? 0xFFB06BFF : (biome == 2 ? 0xFFCFE6FF : 0xFFCFC6BE);
+                    int sd = G.Lerp(sc, 0xFF000000, 0.45);
+                    for (int k = 0; k < 3; k = k + 1) {
+                        double sx = x + k * T / 3;
+                        if (up) {
+                            Art.Tri(sx + 1, y + T, sx + T / 3 - 1, y + T, sx + T / 6, y + T * 0.38, sd);
+                            Art.Tri(sx + 1, y + T, sx + T / 6, y + T, sx + T / 6, y + T * 0.38, sc);
+                        } else {
+                            Art.Tri(sx + 1, y, sx + T / 3 - 1, y, sx + T / 6, y + T * 0.62, sd);
+                            Art.Tri(sx + 1, y, sx + T / 6, y, sx + T / 6, y + T * 0.62, sc);
+                        }
+                    }
+                } else if (t == Level.Phase) {
+                    double a = blinking ? 0.25 : 0.6;
+                    G.Rect(x + 2, y, T - 4, T + 0.5, G.A(0xFF8E5BFF, a * 0.55));
+                    double scan = (time * 60 + ty * 13) % T;
+                    G.Rect(x + 2, y + scan, T - 4, 3, G.A(0xFFE0CCFF, a));
+                    G.Rect(x + 2, y, 3, T + 0.5, G.A(0xFFC9A6FF, a));
+                    G.Rect(x + T - 5, y, 3, T + 0.5, G.A(0xFFC9A6FF, a));
+                    G.Diamond(x + T / 2, y + T / 2, 5, G.A(0xFFFFFFFF, a * 0.8));
+                } else if (t == Level.Lava) {
+                    bool top = lv.At(tx, ty - 1) != Level.Lava;
+                    G.Rect(x, y, T + 0.5, T + 0.5, 0xFFB8380E);
+                    if (top) {
+                        double wv = Math.Sin(time * 3 + tx * 0.9) * 3;
+                        G.Rect(x, y + 6 + wv, T + 0.5, T - 6 - wv, 0xFFE0561A);
+                        G.Rect(x, y + 6 + wv, T + 0.5, 4, 0xFFFFC060);
+                        G.Glow(x + T / 2, y + 6, 34, 0x50FF8A30, 110);
+                        if ((hs + (int)(time * 2)) % 7 == 0) { G.Circle(x + 10 + hs % 20, y + 14, 3, 0xFFFFD080); }
+                    } else { G.Rect(x, y, T + 0.5, T + 0.5, 0xFFD04A16); }
+                } else if (t == Level.Fake) {
+                    double near = 0;
+                    if (Art.heroX > -9999) {
+                        double dx = Art.heroX - (x + T / 2); double dy = Art.heroY - (y + T / 2);
+                        near = Math.Max(0, 1 - Math.Sqrt(dx * dx + dy * dy) / 110);
+                    }
+                    G.Rect(x, y, T + 0.5, T + 0.5, G.A(b.body, 1 - near * 0.75));
+                    double sh = 0.5 + 0.5 * Math.Sin(time * 2.5 + tx + ty * 2);
+                    G.Rect(x + 6, y + 8 + (hs % 18), 3, 3, G.A(0xFFFFE9F6, 0.12 + 0.18 * sh));
+                    if (near > 0) { G.RStroke(x + 2, y + 2, T - 4, T - 4, 6, G.A(0xFFFFB8E8, near), 1.5); }
+                } else if (t == Level.BlockA || t == Level.BlockB) {
+                    bool solid = lv.SolidNow(t);
+                    int col = t == Level.BlockA ? 0xFF3C8CFF : 0xFFFF4E6A;
+                    if (solid) {
+                        G.Rect(x + 1, y + 1, T - 2, T - 2, G.Lerp(col, 0xFF000000, 0.35));
+                        G.Rect(x + 4, y + 4, T - 8, T - 8, col);
+                        G.Rect(x + 4, y + 4, T - 8, 4, G.Lerp(col, 0xFFFFFFFF, 0.4));
+                    } else {
+                        for (int k = 0; k < 4; k = k + 1) {
+                            G.Rect(x + 4 + k * 9, y + 3, 5, 2, G.A(col, 0.55)); G.Rect(x + 4 + k * 9, y + T - 5, 5, 2, G.A(col, 0.55));
+                            G.Rect(x + 3, y + 4 + k * 9, 2, 5, G.A(col, 0.55)); G.Rect(x + T - 5, y + 4 + k * 9, 2, 5, G.A(col, 0.55));
+                        }
+                    }
+                } else if (t == Level.Gate) {
+                    if (lv.gateT <= 0) {
+                        G.Rect(x + 4, y, T - 8, T + 0.5, 0xC08FD8FF);
+                        for (int k = 0; k < 3; k = k + 1) { G.Rect(x + 8 + k * 10, y, 4, T + 0.5, 0xFFE6F6FF); }
+                    } else {
+                        double fade = Math.Min(1, lv.gateT / 1.5);
+                        G.Rect(x + 4, y, T - 8, T + 0.5, G.A(0xFF8FD8FF, 0.12 + 0.25 * (1 - fade)));
+                        if (lv.gateT < 1.5 && ((int)(time * 10)) % 2 == 0) { G.RStroke(x + 3, y + 1, T - 6, T - 2, 4, 0xFFFF8A8A, 1.5); }
+                    }
+                } else if (t == Level.Spring) {
+                    G.Rect(x, y + 12, T + 0.5, T - 12, b.dark);
+                    G.RRect(x + 3, y + 6, T - 6, 12, 5, 0xFF1F7A86);
+                    double pulse = 0.5 + 0.5 * Math.Sin(time * 5 + tx);
+                    G.Glow(x + T / 2, y + 10, 30, G.A(0xFF6FF3FF, 0.35 + 0.3 * pulse), 150);
+                    G.Diamond(x + T / 2, y + 8, 9, 0xFFA6FFF4);
+                    G.Diamond(x + T / 2, y + 8, 4, 0xFFFFFFFF);
+                }
+            }
+        }
+    }
+
+    static bool Open(int t) { return t == Level.Empty || t == Level.Spike || t == Level.SpikeDown || t == Level.OneWay || t == Level.Phase || t == Level.Lava || t == Level.BlockA || t == Level.BlockB || t == Level.Gate; }
+    public static double heroX = -99999; public static double heroY;
+    // 皮肤：身体上下色、眼睛色
+    public static int skin;
+    public static string[] SkinNames() { return new string[] { "晨橙", "青岚", "樱绯", "墨夜", "鎏金", "幻彩" }; }
+    public static int[] SkinNeed() { return new int[] { 0, 10, 25, 40, 60, 25 }; }   // 前五个按星核，幻彩按回忆
+    static int SkinTop(int i, double t) {
+        int[] a = new int[] { 0xFFF5934F, 0xFF4FD6C8, 0xFFFF8FB8, 0xFF4A4E6A, 0xFFFFD45A, 0xFFFF6A6A };
+        if (i == 5) { return G.Lerp(G.Lerp(0xFFFF6A6A, 0xFF6AB8FF, 0.5 + 0.5 * Math.Sin(t * 2)), 0xFF8CFF8C, 0.5 + 0.5 * Math.Sin(t * 1.3)); }
+        return a[i];
+    }
+    static int SkinBot(int i) { int[] a = new int[] { 0xFFD9623A, 0xFF1F8A9A, 0xFFD45A8A, 0xFF22243A, 0xFFC8902A, 0xFF7A4AE0 }; return a[i]; }
+    static int SkinEye(int i) { int[] a = new int[] { 0xFF8AF6FF, 0xFFFFF2A0, 0xFFFFFFFF, 0xFFFF5A7A, 0xFF8AF6FF, 0xFFFFFFFF }; return a[i]; }
+    static double Depth(Level lv, int tx, int ty) {
+        int d = 0;
+        for (int k = 1; k <= 3; k = k + 1) { if (Art.Open(lv.At(tx, ty - k)) && ty - k >= 0) { break; } d = d + 1; }
+        return d;
+    }
+
+    // ---------------- 角色 ----------------
+    // (x, y) 脚底中点；sx/sy 形变
+    public static void Hero(double x, double y, bool face, double sx, double sy, double run, bool charged, double time, double alpha, bool flash) {
+        double w = 28 * sx; double h = 30 * sy;
+        double bx = x - w / 2; double by = y - h - 3;
+        int bodyT = flash ? 0xFFFFFFFF : Art.SkinTop(Art.skin, time); int bodyB = flash ? 0xFFCFF8FF : Art.SkinBot(Art.skin);
+        int eyeC = Art.SkinEye(Art.skin);
+        if (alpha < 1) { bodyT = G.A(bodyT, alpha); bodyB = G.A(bodyB, alpha); }
+        double f = face ? 1 : -1;
+        // 脚
+        double step = Math.Sin(run) * 4;
+        G.RRect(x - 10 + step * f * 0.5 - 4, y - 6, 9, 6, 3, G.A(0xFF2B2238, alpha));
+        G.RRect(x + 3 - step * f * 0.5 - 1, y - 6, 9, 6, 3, G.A(0xFF2B2238, alpha));
+        // 天线
+        double ax = x - f * 4; double ay = by + 2;
+        double tipX = ax - f * 5 - Math.Sin(time * 3) * 1.5; double tipY = by - 12 * sy;
+        G.Line(ax, ay, tipX, tipY, G.A(0xFF2B2238, alpha), 2);
+        int tip = charged ? 0xFF6FF3FF : 0xFF6B6B7A;
+        if (charged) { G.Glow(tipX, tipY, 14, G.A(0xFF6FF3FF, 0.6 * alpha), 170); }
+        G.Circle(tipX, tipY, 4, G.A(tip, alpha));
+        // 身体
+        G.RGrad(bx, by, w, h, 11 * Math.Min(sx, sy), bodyT, bodyB);
+        G.RRect(bx + 3, by + h - 8, w - 6, 5, 3, G.A(0x30000000, alpha));
+        // 面罩
+        double vw = 18 * sx; double vh = 10 * sy;
+        double vx = x - vw / 2 + f * 4; double vy = by + 7 * sy;
+        G.RRect(vx, vy, vw, vh, 5, G.A(0xFF1E2A40, alpha));
+        bool blinkEye = (time % 3.1) < 0.12;
+        double ey = vy + vh / 2;
+        if (blinkEye) {
+            G.Rect(vx + vw * 0.28, ey, 4, 1.5, G.A(eyeC, alpha));
+            G.Rect(vx + vw * 0.62, ey, 4, 1.5, G.A(eyeC, alpha));
+        } else {
+            G.RRect(vx + vw * 0.26 + f * 1.5, ey - 3, 4, 6, 2, G.A(eyeC, alpha));
+            G.RRect(vx + vw * 0.6 + f * 1.5, ey - 3, 4, 6, 2, G.A(eyeC, alpha));
+        }
+        G.Rect(vx + 3, vy + 1.5, vw * 0.35, 1.5, G.A(0x50FFFFFF, alpha));
+    }
+
+    public static void Ghost(double x, double y, double a) {
+        G.Glow(x, y - 18, 26, G.A(0xFF6FF3FF, a * 0.5), 150);
+        G.RRect(x - 14, y - 33, 28, 30, 11, G.A(0xFFA6FFF4, a * 0.5));
+        G.RRect(x - 10, y - 27, 20, 9, 5, G.A(0xFFFFFFFF, a * 0.5));
+    }
+
+    public static void Beetle(double x, double y, double vx, double t, int biome) {
+        double f = vx >= 0 ? 1 : -1;
+        int shell = biome == 1 ? 0xFF7B5CC8 : (biome == 2 ? 0xFF4F8FC0 : 0xFFC8553A);
+        double step = Math.Sin(t * 14) * 2;
+        for (int k = -1; k <= 1; k = k + 1) {
+            G.Line(x + k * 9, y + 4, x + k * 9 + step * (k == 0 ? -1 : 1), y + 12, 0xFF2A1E24, 2);
+        }
+        G.Circle(x + f * 15, y + 3, 7, 0xFF2A1E24);
+        G.Rect(x + f * 17 - 1.5, y, 3, 3, 0xFFFFE08A);
+        G.RGrad(x - 16, y - 12, 32, 20, 10, G.Lerp(shell, 0xFFFFFFFF, 0.15), G.Lerp(shell, 0xFF000000, 0.3));
+        G.Rect(x - 0.75, y - 11, 1.5, 18, G.A(0xFF000000, 0.35));
+        G.Circle(x - 7, y - 4, 2.5, G.A(0xFFFFFFFF, 0.35));
+        G.Circle(x + 6, y - 2, 2, G.A(0xFFFFFFFF, 0.25));
+        G.Rect(x - 12, y - 10, 10, 2, G.A(0xFFFFFFFF, 0.3));
+    }
+
+    public static void Lantern(double x, double y, double t) {
+        G.Glow(x, y, 40, 0x90FF9EC8, 140);
+        for (int k = -1; k <= 1; k = k + 1) {
+            double sw = Math.Sin(t * 4 + k) * 4;
+            G.Line(x + k * 6, y + 8, x + k * 7 + sw, y + 24, 0xB0FF9EC8, 2);
+        }
+        G.Circle(x, y, 15, 0xC0FF7FB6);
+        G.Circle(x, y - 2, 10, 0xE0FFC2DD);
+        G.Circle(x, y - 2, 4, 0xFFFFFFFF);
+        G.Rect(x - 6, y - 4, 2.5, 3, 0xFF3A1E30);
+        G.Rect(x + 3.5, y - 4, 2.5, 3, 0xFF3A1E30);
+    }
+
+    public static void Spiker(double x, double y, double t) {
+        double rot = t * 5;
+        for (int i = 0; i < 8; i = i + 1) {
+            double a = rot + i * Math.PI / 4;
+            double ca = Math.Cos(a); double sa = Math.Sin(a);
+            Art.Tri(x + Math.Cos(a - 0.35) * 11, y + Math.Sin(a - 0.35) * 11, x + Math.Cos(a + 0.35) * 11, y + Math.Sin(a + 0.35) * 11, x + ca * 19, y + sa * 19, 0xFFD9D2E8);
+        }
+        G.Circle(x, y, 13, 0xFF3B2550);
+        G.Circle(x - 3, y - 3, 5, 0xFF5C3E7A);
+        G.Circle(x + 3, y, 3.5, 0xFFFF4E5E);
+        G.Circle(x + 3, y, 1.5, 0xFFFFFFFF);
+    }
+
+    public static void ShardGem(double x, double y, double t, double a) {
+        double bob = Math.Sin(t * 3 + x * 0.05) * 3;
+        double sq = Math.Abs(Math.Cos(t * 2 + x * 0.03));
+        G.Glow(x, y + bob, 16, G.A(0xFFFFC56B, 0.5 * a), 120);
+        double w = 3 + 7 * sq;
+        Art.Tri(x - w, y + bob, x + w, y + bob, x, y + bob - 11, G.A(0xFFFFD98A, a));
+        Art.Tri(x - w, y + bob, x + w, y + bob, x, y + bob + 11, G.A(0xFFE09A3A, a));
+        G.Rect(x - 1, y + bob - 7, 2, 4, G.A(0xFFFFFFFF, 0.8 * a));
+    }
+
+    public static void StarCore(double x, double y, double t, bool ghost) {
+        double bob = Math.Sin(t * 2.2) * 4;
+        if (ghost) { Art.Star(x, y + bob, 15, t * 0.8, 0x50FFFFFF); return; }
+        G.Glow(x, y + bob, 44, 0x80FFE27A, 150);
+        for (int i = 0; i < 6; i = i + 1) {
+            double a = t * 0.6 + i * Math.PI / 3;
+            G.Line(x, y + bob, x + Math.Cos(a) * 30, y + bob + Math.Sin(a) * 30, 0x30FFF2C0, 3);
+        }
+        Art.Star(x, y + bob, 17, t * 0.8, 0xFFFFC23A);
+        Art.Star(x, y + bob, 10, t * 0.8, 0xFFFFF2B0);
+    }
+
+    public static void Crystal(double x, double y, double t, bool ready) {
+        double bob = Math.Sin(t * 2.5 + x) * 3;
+        if (!ready) {
+            G.Ring(x, y + bob, 12, 0x60B48CFF, 1.5);
+            return;
+        }
+        G.Glow(x, y + bob, 34, 0xA0B07CFF, 150);
+        G.Ring(x, y + bob, 18 + Math.Sin(t * 4) * 2, 0x80E0CCFF, 2);
+        Art.Tri(x - 9, y + bob, x + 9, y + bob, x, y + bob - 17, 0xFFD7C2FF);
+        Art.Tri(x - 9, y + bob, x + 9, y + bob, x, y + bob + 17, 0xFF8E5BFF);
+        Art.Tri(x - 3, y + bob - 2, x + 3, y + bob - 2, x, y + bob - 12, 0xFFFFFFFF);
+    }
+
+    public static void Beacon(double x, double y, bool on, double t) {
+        G.Rect(x - 3, y - 64, 6, 64, 0xFF3A3448);
+        G.RRect(x - 10, y - 8, 20, 8, 3, 0xFF2A2436);
+        int c = on ? 0xFF6FF3FF : 0xFF7A7488;
+        if (on) {
+            G.VGrad(x - 8, y - 260, 16, 196, 0x006FF3FF, 0x406FF3FF);
+            G.Glow(x, y - 70, 34, 0xA06FF3FF, 160);
+        }
+        G.Diamond(x, y - 70, 11, c);
+        G.Diamond(x, y - 70, 5, on ? 0xFFFFFFFF : 0xFFB0AAC0);
+    }
+
+    public static void Gate(double x, double y, double t, double open) {
+        double cy = y - 58;
+        G.Glow(x, cy, 110, 0x707DF2FF, 140);
+        for (int i = 0; i < 18; i = i + 1) {
+            double a = t * 1.6 + i * Math.PI * 2 / 18;
+            double rx = 30 + open * 6; double ry = 54 + open * 6;
+            G.Circle(x + Math.Cos(a) * rx, cy + Math.Sin(a) * ry, 3 + (i % 3), i % 2 == 0 ? 0xFFA6FFF4 : 0xFFD7C2FF);
+        }
+        G.Circle(x, cy, 26, 0x507DF2FF);
+        G.Circle(x, cy, 14, 0x90FFFFFF);
+        G.Rect(x - 40, y - 6, 80, 6, 0xFF2A2436);
+        G.Rect(x - 36, y - 10, 72, 4, 0xFF4FD6D0);
+    }
+
+    public static void SignPost(double x, double y, string text, double a) {
+        G.Rect(x - 3, y - 34, 6, 34, G.A(0xFF5A4030, a));
+        G.RRect(x - 16, y - 46, 32, 18, 4, G.A(0xFF8A6448, a));
+        G.TextC(x, y - 37, "!", G.A(0xFFFFE9C0, a), 13, true);
+    }
+    public static void SignLabel(double x, double y, string text, double a) {
+        double w = G.Measure(text, 17) + 28;
+        double ty = y - 84;
+        G.RRect(x - w / 2, ty - 17, w, 34, 10, G.A(0xC0141022, a));
+        G.RStroke(x - w / 2, ty - 17, w, 34, 10, G.A(0x80FFE2A8, a), 1.2);
+        G.TextC(x, ty, text, G.A(0xFFFFF1D6, a), 17, true);
+    }
+
+    // ---------------- UI ----------------
+    public static void Panel(double x, double y, double w, double h) {
+        G.Shadow(x, y + 6, w, h, 18, 22, 0xA0000000);
+        G.RGrad(x, y, w, h, 18, 0xF0262A4C, 0xF0161A30);
+        G.RStroke(x, y, w, h, 18, 0xFF6FB8E8, 2);
+        G.RStroke(x + 5, y + 5, w - 10, h - 10, 14, 0x306FF3FF, 1);
+    }
+
+    public static bool Button(double x, double y, double w, double h, string label, bool primary, bool enabled, double fs) {
+        bool hov = enabled && Ui.Hit(x, y, w, h);
+        double lift = hov ? 2 : 0;
+        int top = !enabled ? 0xFF4A4A5A : (primary ? 0xFFFF9F4A : 0xFF3E5E8E);
+        int bot = G.Lerp(top, 0xFF000000, 0.35);
+        if (hov) { top = G.Lerp(top, 0xFFFFFFFF, 0.15); }
+        G.Shadow(x, y + 5, w, h, h / 2, 10, 0x80000000);
+        G.RRect(x, y + 4, w, h, h / 2, G.Lerp(bot, 0xFF000000, 0.4));
+        G.RGrad(x, y - lift, w, h, h / 2, top, bot);
+        G.RStroke(x + 2, y + 2 - lift, w - 4, h - 4, h / 2 - 2, 0x50FFFFFF, 1.2);
+        int tc = enabled ? 0xFFFFF6E6 : 0xFF9A98A8;
+        G.TextC(x + w / 2 + 1, y + h / 2 + 1 - lift, label, 0x70000000, fs, true);
+        G.TextC(x + w / 2, y + h / 2 - lift, label, tc, fs, true);
+        if (hov && Ui.clicked) { Ui.clicked = false; Snd.Button(); return true; }
+        return false;
+    }
+
+    public static void Key(double x, double cy, string k) {
+        double w = Math.Max(28, G.Measure(k, 15) + 14);
+        G.RRect(x, cy - 13, w, 26, 6, 0xFF2E3454);
+        G.RRect(x, cy - 13, w, 23, 6, 0xFF4A5480);
+        G.TextC(x + w / 2, cy - 1.5, k, 0xFFFFFFFF, 15, true);
+    }
+    public static double KeyW(string k) { return Math.Max(28, G.Measure(k, 15) + 14); }
+}
