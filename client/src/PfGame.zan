@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Kit;
 
 namespace Pf;
 
@@ -100,7 +101,7 @@ public class Run {
                 if (p.x - this.wallX > 700) { sp = sp * 2.2; }    // 落后太远时追上来，保持压迫感
                 this.wallX = this.wallX + sp * dt;
             }
-            if (p.L() < this.wallX) { this.Die("被虚空之潮吞没"); return; }
+            if (p.L() < this.wallX) { this.Die(Tr.T("die.tide", "被虚空之潮吞没")); return; }
         }
 
         // 敌人
@@ -122,7 +123,7 @@ public class Run {
                 p.jumping = inp.jumpHeld; p.blinks = 1; p.onGround = false; p.ride = -1;
                 continue;
             }
-            this.Die(e.kind == 2 ? "棘球只能用跃迁斩" : "被敌人撞到");
+            this.Die(e.kind == 2 ? Tr.T("die.spiker", "棘球只能用跃迁斩") : Tr.T("die.enemy", "被敌人撞到"));
             return;
         }
         // 首领

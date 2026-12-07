@@ -105,17 +105,61 @@ public class Ach {
     public static int Count() { return 26; }
     public static string[] Names() {
         return new string[] {
-            "初次跃迁", "三连斩", "五连斩", "踩踏专家", "相位剑客", "晶片收藏家", "晶片富翁", "星核猎人", "星海拾遗",
-            "初忆", "全部回忆", "苔谷守门者", "晶洞孵化者", "霜原猎手", "锈炉之心", "星海饥饿", "金牌新秀", "金光闪闪",
-            "一次过", "完美评级", "评级大师", "风驰电掣", "百折不挠", "试炼者", "换装达人", "每日一跃" };
+            Tr.T("ach.0.name", "初次跃迁"),
+            Tr.T("ach.1.name", "三连斩"),
+            Tr.T("ach.2.name", "五连斩"),
+            Tr.T("ach.3.name", "踩踏专家"),
+            Tr.T("ach.4.name", "相位剑客"),
+            Tr.T("ach.5.name", "晶片收藏家"),
+            Tr.T("ach.6.name", "晶片富翁"),
+            Tr.T("ach.7.name", "星核猎人"),
+            Tr.T("ach.8.name", "星海拾遗"),
+            Tr.T("ach.9.name", "初忆"),
+            Tr.T("ach.10.name", "全部回忆"),
+            Tr.T("ach.11.name", "苔谷守门者"),
+            Tr.T("ach.12.name", "晶洞孵化者"),
+            Tr.T("ach.13.name", "霜原猎手"),
+            Tr.T("ach.14.name", "锈炉之心"),
+            Tr.T("ach.15.name", "星海饥饿"),
+            Tr.T("ach.16.name", "金牌新秀"),
+            Tr.T("ach.17.name", "金光闪闪"),
+            Tr.T("ach.18.name", "一次过"),
+            Tr.T("ach.19.name", "完美评级"),
+            Tr.T("ach.20.name", "评级大师"),
+            Tr.T("ach.21.name", "风驰电掣"),
+            Tr.T("ach.22.name", "百折不挠"),
+            Tr.T("ach.23.name", "试炼者"),
+            Tr.T("ach.24.name", "换装达人"),
+            Tr.T("ach.25.name", "每日一跃") };
     }
     public static string[] Descs() {
         return new string[] {
-            "第一次使用跃迁", "一次连锁斩杀 3 个", "一次连锁斩杀 5 个", "累计踩扁 50 个敌人", "累计跃迁斩 100 次",
-            "累计收集 300 枚晶片", "累计收集 1000 枚晶片", "收集 30 颗星核", "收集全部 75 颗星核",
-            "找到第一段回忆", "找到全部 25 段回忆", "击败苔甲巨像", "击败晶簇母巢", "击败霜翼", "击败反转之心", "击败吞光者",
-            "获得 5 枚金牌", "获得 25 枚金牌", "零失误通关一关", "任意关卡获得 S 评级", "获得 15 个 S 评级",
-            "完成一次全流程速通", "累计失误 200 次仍在前进", "通关全部 5 个试炼", "换上任意一套新皮肤", "完成一次每日挑战" };
+            Tr.T("ach.0.desc", "第一次使用跃迁"),
+            Tr.T("ach.1.desc", "一次连锁斩杀 3 个"),
+            Tr.T("ach.2.desc", "一次连锁斩杀 5 个"),
+            Tr.T("ach.3.desc", "累计踩扁 50 个敌人"),
+            Tr.T("ach.4.desc", "累计跃迁斩 100 次"),
+            Tr.T("ach.5.desc", "累计收集 300 枚晶片"),
+            Tr.T("ach.6.desc", "累计收集 1000 枚晶片"),
+            Tr.T("ach.7.desc", "收集 30 颗星核"),
+            Tr.T("ach.8.desc", "收集全部 75 颗星核"),
+            Tr.T("ach.9.desc", "找到第一段回忆"),
+            Tr.T("ach.10.desc", "找到全部 25 段回忆"),
+            Tr.T("ach.11.desc", "击败苔甲巨像"),
+            Tr.T("ach.12.desc", "击败晶簇母巢"),
+            Tr.T("ach.13.desc", "击败霜翼"),
+            Tr.T("ach.14.desc", "击败反转之心"),
+            Tr.T("ach.15.desc", "击败吞光者"),
+            Tr.T("ach.16.desc", "获得 5 枚金牌"),
+            Tr.T("ach.17.desc", "获得 25 枚金牌"),
+            Tr.T("ach.18.desc", "零失误通关一关"),
+            Tr.T("ach.19.desc", "任意关卡获得 S 评级"),
+            Tr.T("ach.20.desc", "获得 15 个 S 评级"),
+            Tr.T("ach.21.desc", "完成一次全流程速通"),
+            Tr.T("ach.22.desc", "累计失误 200 次仍在前进"),
+            Tr.T("ach.23.desc", "通关全部 5 个试炼"),
+            Tr.T("ach.24.desc", "换上任意一套新皮肤"),
+            Tr.T("ach.25.desc", "完成一次每日挑战") };
     }
     public static int Target(int i) {
         int[] t = new int[] { 1, 3, 5, 50, 100, 300, 1000, 30, 75, 1, 25, 1, 1, 1, 1, 1, 5, 25, 1, 1, 15, 1, 200, 5, 1, 1 };
@@ -149,7 +193,7 @@ public class Daily {
         return (k / 5) * 6 + (k % 5);
     }
     public static int Mod(int day) { return (Daily.H(day) / 25) % 3; }
-    public static string ModName(int m) { string[] t = new string[] { "疾行：游戏速度 ×1.15", "夜行：只有身边看得见", "一命：失误一次即挑战失败" }; return t[m]; }
+    public static string ModName(int m) { string[] t = new string[] { Tr.T("daily.mod0", "疾行：游戏速度 ×1.15"), Tr.T("daily.mod1", "夜行：只有身边看得见"), Tr.T("daily.mod2", "一命：失误一次即挑战失败") }; return t[m]; }
 }
 
 // 金牌时间（秒）：由求解器的最快可行路线 t 换算，gold = 2.2·t + 8；首领房另定

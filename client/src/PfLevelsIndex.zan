@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Kit;
 
 namespace Pf;
 
@@ -15,15 +16,9 @@ namespace Pf;
 public class Levels {
     public const int Main = 30;
     public static int Count() { return 35; }
-    public static string[] BiomeNames() { return new string[] { "晨雾苔谷", "幽光晶洞", "霜原", "锈炉工坊", "虚空星海" }; }
+    public static string[] BiomeNames() { return new string[] { Tr.T("biome.0", "晨雾苔谷"), Tr.T("biome.1", "幽光晶洞"), Tr.T("biome.2", "霜原"), Tr.T("biome.3", "锈炉工坊"), Tr.T("biome.4", "虚空星海") }; }
     public static string[] Names() {
-        return new string[] {
-            "晨雾苔谷", "叶影栈道", "浮木渡口", "藤桥深涧", "苔谷试锋", "苔甲巨像",
-            "晶洞回廊", "深晶矿脉", "双色晶阵", "回响矿井", "晶簇深渊", "晶簇母巢",
-            "霜原驿站", "冰门哨站", "雪崩栈道", "霜峰尖塔", "极光冰窟", "霜翼",
-            "倒悬车间", "熔流管道", "齿轮升降", "双色炉心", "锈炉试炼", "反转之心",
-            "潮起", "星桥奔逃", "虚空回廊", "倒影之潮", "终焉星门", "吞光者",
-            "试炼·苔", "试炼·晶", "试炼·霜", "试炼·炉", "试炼·虚" };
+        return new string[] { Tr.T("lv.0.name", "晨雾苔谷"), Tr.T("lv.1.name", "叶影栈道"), Tr.T("lv.2.name", "浮木渡口"), Tr.T("lv.3.name", "藤桥深涧"), Tr.T("lv.4.name", "苔谷试锋"), Tr.T("lv.5.name", "苔甲巨像"), Tr.T("lv.6.name", "晶洞回廊"), Tr.T("lv.7.name", "深晶矿脉"), Tr.T("lv.8.name", "双色晶阵"), Tr.T("lv.9.name", "回响矿井"), Tr.T("lv.10.name", "晶簇深渊"), Tr.T("lv.11.name", "晶簇母巢"), Tr.T("lv.12.name", "霜原驿站"), Tr.T("lv.13.name", "冰门哨站"), Tr.T("lv.14.name", "雪崩栈道"), Tr.T("lv.15.name", "霜峰尖塔"), Tr.T("lv.16.name", "极光冰窟"), Tr.T("lv.17.name", "霜翼"), Tr.T("lv.18.name", "倒悬车间"), Tr.T("lv.19.name", "熔流管道"), Tr.T("lv.20.name", "齿轮升降"), Tr.T("lv.21.name", "双色炉心"), Tr.T("lv.22.name", "锈炉试炼"), Tr.T("lv.23.name", "反转之心"), Tr.T("lv.24.name", "潮起"), Tr.T("lv.25.name", "星桥奔逃"), Tr.T("lv.26.name", "虚空回廊"), Tr.T("lv.27.name", "倒影之潮"), Tr.T("lv.28.name", "终焉星门"), Tr.T("lv.29.name", "吞光者"), Tr.T("lv.30.name", "试炼·苔"), Tr.T("lv.31.name", "试炼·晶"), Tr.T("lv.32.name", "试炼·霜"), Tr.T("lv.33.name", "试炼·炉"), Tr.T("lv.34.name", "试炼·虚") };
     }
     public static int Biome(int i) { return i >= Main ? i - Main : i / 6; }
     public static bool IsBoss(int i) { return i < Main && i % 6 == 5; }

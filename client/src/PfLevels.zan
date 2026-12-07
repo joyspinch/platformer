@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Kit;
 
 namespace Pf;
 
@@ -92,12 +93,12 @@ public class LvA {
             "##############",
             "##############" });
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(5, 14, "A D 移动 · 空格 跳跃"));
-        s.Add(Level.S(18, 14, "从上方踩扁甲虫"));
-        s.Add(Level.S(51, 14, "跳起后按 J 跃迁 · 冲过深谷"));
-        s.Add(Level.S(70, 14, "跃迁能穿过紫色相位栅"));
-        s.Add(Level.S(84, 14, "踩晶簧弹起 · 空中按 S 下砸弹更高"));
-        return Level.Build("晨雾苔谷", "跃迁初试", 0, 40, c, s);
+        s.Add(Level.S(5, 14, Tr.T("sign.01", "A D 移动 · 空格 跳跃")));
+        s.Add(Level.S(18, 14, Tr.T("sign.02", "从上方踩扁甲虫")));
+        s.Add(Level.S(51, 14, Tr.T("sign.03", "跳起后按 J 跃迁 · 冲过深谷")));
+        s.Add(Level.S(70, 14, Tr.T("sign.04", "跃迁能穿过紫色相位栅")));
+        s.Add(Level.S(84, 14, Tr.T("sign.05", "踩晶簧弹起 · 空中按 S 下砸弹更高")));
+        return Level.Build(Tr.T("lv.0.name", "晨雾苔谷"), Tr.T("lv.0.sub", "跃迁初试"), 0, 40, c, s);
     }
 
     public static Level L2() {
@@ -175,10 +176,10 @@ public class LvA {
             "############",
             "############" });
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "单向台可以从下方跳上"));
-        s.Add(Level.S(57, 14, "紫晶在空中回充跃迁"));
-        s.Add(Level.S(84, 14, "相位栅下藏着星核"));
-        return Level.Build("叶影栈道", "单向台与紫晶", 0, 48, c, s);
+        s.Add(Level.S(4, 14, Tr.T("sign.06", "单向台可以从下方跳上")));
+        s.Add(Level.S(57, 14, Tr.T("sign.07", "紫晶在空中回充跃迁")));
+        s.Add(Level.S(84, 14, Tr.T("sign.08", "相位栅下藏着星核")));
+        return Level.Build(Tr.T("lv.1.name", "叶影栈道"), Tr.T("lv.1.sub", "单向台与紫晶"), 0, 48, c, s);
     }
 
     public static Level L3() {
@@ -318,10 +319,10 @@ public class LvA {
             "##############",
             "##############" });
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(18, 14, "棘球踩不得 · 用跃迁斩穿它"));
-        s.Add(Level.S(39, 14, "裂岩：空中下砸可击碎"));
-        s.Add(Level.S(70, 14, "斩杀会回充跃迁 · 连锁！"));
-        return Level.Build("晶洞回廊", "棘球与裂岩", 1, 50, c, s);
+        s.Add(Level.S(18, 14, Tr.T("sign.09", "棘球踩不得 · 用跃迁斩穿它")));
+        s.Add(Level.S(39, 14, Tr.T("sign.10", "裂岩：空中下砸可击碎")));
+        s.Add(Level.S(70, 14, Tr.T("sign.11", "斩杀会回充跃迁 · 连锁！")));
+        return Level.Build(Tr.T("lv.6.name", "晶洞回廊"), Tr.T("lv.6.sub", "棘球与裂岩"), 1, 50, c, s);
     }
 
     public static Level L4() {
@@ -443,8 +444,8 @@ public class LvA {
             "##############",
             "##############" });
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "斩一个回充一次：连锁越过深渊"));
-        return Level.Build("深晶矿脉", "连锁斩", 1, 55, c, s);
+        s.Add(Level.S(4, 14, Tr.T("sign.12", "斩一个回充一次：连锁越过深渊")));
+        return Level.Build(Tr.T("lv.7.name", "深晶矿脉"), Tr.T("lv.7.sub", "连锁斩"), 1, 55, c, s);
     }
 
     public static Level L5() {
@@ -529,8 +530,8 @@ public class LvA {
             "##############",
             "##############" });
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "下砸晶簧 · 弹上竖井"));
-        return Level.Build("霜原驿站", "竖井与晶簧", 2, 55, c, s);
+        s.Add(Level.S(4, 14, Tr.T("sign.13", "下砸晶簧 · 弹上竖井")));
+        return Level.Build(Tr.T("lv.12.name", "霜原驿站"), Tr.T("lv.12.sub", "竖井与晶簧"), 2, 55, c, s);
     }
 
     public static Level L6() {
@@ -623,7 +624,7 @@ public class LvA {
             "##############",
             "##############" });
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "霜峰之巅 · 综合考验"));
-        return Level.Build("霜峰尖塔", "综合考验", 2, 60, c, s);
+        s.Add(Level.S(4, 14, Tr.T("sign.14", "霜峰之巅 · 综合考验")));
+        return Level.Build(Tr.T("lv.15.name", "霜峰尖塔"), Tr.T("lv.15.sub", "综合考验"), 2, 60, c, s);
     }
 }

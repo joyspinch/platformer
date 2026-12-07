@@ -28,8 +28,8 @@ public class Boss {
     public Boss(int type, Level lv) {
         this.type = type;
         this.shots = new List<Shot>();
-        string[] names = new string[] { "苔甲巨像", "晶簇母巢", "霜翼", "反转之心", "吞光者" };
-        string[] titles = new string[] { "苔谷的守门者", "晶洞深处的孵化者", "霜原上空的猎手", "锈炉的心脏", "星海尽头的饥饿" };
+        string[] names = new string[] { Tr.T("boss.0.name", "苔甲巨像"), Tr.T("boss.1.name", "晶簇母巢"), Tr.T("boss.2.name", "霜翼"), Tr.T("boss.3.name", "反转之心"), Tr.T("boss.4.name", "吞光者") };
+        string[] titles = new string[] { Tr.T("boss.0.title", "苔谷的守门者"), Tr.T("boss.1.title", "晶洞深处的孵化者"), Tr.T("boss.2.title", "霜原上空的猎手"), Tr.T("boss.3.title", "锈炉的心脏"), Tr.T("boss.4.title", "星海尽头的饥饿") };
         int[] hps = new int[] { 3, 4, 4, 5, 6 };
         this.name = names[type]; this.title = titles[type]; this.maxHp = hps[type];
         this.Reset(lv);
@@ -101,9 +101,9 @@ public class Boss {
         if (p.Blinking() || this.hurtT > 0 || this.vulnerable) { return; }   // 破绽期间本体无害
         if (this.type == 4) {
             // 吞光者本体（墙）也致命
-            run.Die("撞上了吞光者"); return;
+            run.Die(Tr.T("die.eaterwall", "撞上了吞光者")); return;
         }
-        run.Die("首领没有破绽时碰不得：等它露出破绽");
+        run.Die(Tr.T("die.bosstouch", "首领没有破绽时碰不得：等它露出破绽"));
     }
 
     void Hit(Run run) {
@@ -304,7 +304,7 @@ public class Boss {
                 if (s.kind == 1 && (s.x < Tun.T || s.x > lv.PixW() - Tun.T)) { s.dead = true; }
                 if (s.kind == 2 && s.y > 610) { s.dead = true; run.Ev(GEv.Break, s.x, 600, 0); }
                 if (lethal && run.deadT <= 0 && !p.Blinking() && this.ShotHits(s, px, py, p, lv)) {
-                    string[] why = new string[] { "被晶刺击中", "没跳过地波", "被冰锥砸中", "环形脉冲：跃迁可以穿过", "光束：看预警判断跳或不跳", "被虚空弹击中" };
+                    string[] why = new string[] { Tr.T("die.shard", "被晶刺击中"), Tr.T("die.wave", "没跳过地波"), Tr.T("die.icicle", "被冰锥砸中"), Tr.T("die.ring", "环形脉冲：跃迁可以穿过"), Tr.T("die.beam", "光束：看预警判断跳或不跳"), Tr.T("die.orb", "被虚空弹击中") };
                     run.Die(why[s.kind]);
                 }
             }
@@ -315,7 +315,7 @@ public class Boss {
         if (lethal && run.deadT <= 0 && !p.Blinking()) {
             for (int k = 0; k < this.BladeCount(); k = k + 1) {
                 double bx; double by; this.Blade(k, out bx, out by);
-                if (Math.Abs(bx - px) < 22 && Math.Abs(by - py) < 26) { run.Die("被护刃割到：等脉冲后再进攻"); }
+                if (Math.Abs(bx - px) < 22 && Math.Abs(by - py) < 26) { run.Die(Tr.T("die.blade", "被护刃割到：等脉冲后再进攻")); }
             }
         }
     }

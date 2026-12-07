@@ -327,7 +327,7 @@ public class Art {
     public static double heroX = -99999; public static double heroY;
     // 皮肤：身体上下色、眼睛色
     public static int skin;
-    public static string[] SkinNames() { return new string[] { "晨橙", "青岚", "樱绯", "墨夜", "鎏金", "幻彩" }; }
+    public static string[] SkinNames() { return new string[] { Tr.T("skin.0", "晨橙"), Tr.T("skin.1", "青岚"), Tr.T("skin.2", "樱绯"), Tr.T("skin.3", "墨夜"), Tr.T("skin.4", "鎏金"), Tr.T("skin.5", "幻彩") }; }
     public static int[] SkinNeed() { return new int[] { 0, 10, 25, 40, 60, 25 }; }   // 前五个按星核，幻彩按回忆
     static int SkinTop(int i, double t) {
         int[] a = new int[] { 0xFFF5934F, 0xFF4FD6C8, 0xFFFF8FB8, 0xFF4A4E6A, 0xFFFFD45A, 0xFFFF6A6A };
@@ -496,11 +496,15 @@ public class Art {
         G.TextC(x, y - 37, "!", G.A(0xFFFFE9C0, a), 13, true);
     }
     public static void SignLabel(double x, double y, string text, double a) {
-        double w = G.Measure(text, 17) + 28;
-        double ty = y - 84;
-        G.RRect(x - w / 2, ty - 17, w, 34, 10, G.A(0xC0141022, a));
-        G.RStroke(x - w / 2, ty - 17, w, 34, 10, G.A(0x80FFE2A8, a), 1.2);
-        G.TextC(x, ty, text, G.A(0xFFFFF1D6, a), 17, true);
+        List<string> ls = Tr.Wrap(text, 420, 17);
+        double w = 0;
+        for (int i = 0; i < ls.Count; i = i + 1) { w = Math.Max(w, G.Measure(ls[i], 17)); }
+        w = w + 28;
+        double h = 12 + ls.Count * 22;
+        double bot = y - 67;
+        G.RRect(x - w / 2, bot - h, w, h, 10, G.A(0xC0141022, a));
+        G.RStroke(x - w / 2, bot - h, w, h, 10, G.A(0x80FFE2A8, a), 1.2);
+        for (int i = 0; i < ls.Count; i = i + 1) { G.TextC(x, bot - h + 17 + i * 22, ls[i], G.A(0xFFFFF1D6, a), 17, true); }
     }
 
     // ---------------- UI ----------------
@@ -511,7 +515,8 @@ public class Art {
         G.RStroke(x + 5, y + 5, w - 10, h - 10, 14, 0x306FF3FF, 1);
     }
 
-    public static bool Button(double x, double y, double w, double h, string label, bool primary, bool enabled, double fs) {
+    public static bool Button(double x, double y, double w, double h, string label, bool primary, bool enabled, double fs0) {
+        double fs = Tr.Fit(label, w - 22, fs0, 10);
         bool hov = enabled && Ui.Hit(x, y, w, h);
         double lift = hov ? 2 : 0;
         int top = !enabled ? 0xFF4A4A5A : (primary ? 0xFFFF9F4A : 0xFF3E5E8E);

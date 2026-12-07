@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Kit;
 
 namespace Pf;
 
@@ -429,8 +430,8 @@ public class Player {
             for (int ty = y0; ty <= y1; ty = ty + 1) {
                 for (int tx = x0; tx <= x1; tx = tx + 1) {
                     int t = this.AtP(lv, tx, ty);
-                    if (t == Level.Spike && this.y > ty * Tun.T + Tun.T * 0.5) { this.evDie = true; this.dieWhy = "尖刺"; }
-                    if (t == Level.SpikeDown && this.Top() < ty * Tun.T + Tun.T * 0.5) { this.evDie = true; this.dieWhy = "尖刺"; }
+                    if (t == Level.Spike && this.y > ty * Tun.T + Tun.T * 0.5) { this.evDie = true; this.dieWhy = Tr.T("die.spike", "尖刺"); }
+                    if (t == Level.SpikeDown && this.Top() < ty * Tun.T + Tun.T * 0.5) { this.evDie = true; this.dieWhy = Tr.T("die.spike", "尖刺"); }
                 }
             }
             // 熔岩：真实空间里下方 70% 致命
@@ -438,11 +439,11 @@ public class Player {
             double rtop = rcy - Tun.PH / 2 + 3; double rbot = rcy + Tun.PH / 2 - 1;
             for (int ty = (int)Math.Floor(rtop / Tun.T); ty <= (int)Math.Floor(rbot / Tun.T); ty = ty + 1) {
                 for (int tx = rx0; tx <= rx1; tx = tx + 1) {
-                    if (lv.At(tx, ty) == Level.Lava && rbot > ty * Tun.T + Tun.T * 0.3) { this.evDie = true; this.dieWhy = "熔岩"; }
+                    if (lv.At(tx, ty) == Level.Lava && rbot > ty * Tun.T + Tun.T * 0.3) { this.evDie = true; this.dieWhy = Tr.T("die.lava", "熔岩"); }
                 }
             }
         }
-        if (this.Top() > lv.PixH() + 20) { this.evDie = true; this.dieWhy = this.flipped ? "飘出天际" : "坠落"; }
+        if (this.Top() > lv.PixH() + 20) { this.evDie = true; this.dieWhy = this.flipped ? Tr.T("die.sky", "飘出天际") : Tr.T("die.fall", "坠落"); }
     }
 
     double PlatTop(Level lv, Plat p) { return this.flipped ? lv.PixH() - (p.y + Tun.PlatH) : p.y; }

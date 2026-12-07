@@ -8,7 +8,7 @@ using Pf;
 public class Ghost { public double x; public double y; public double life; }
 
 public class PfApp : IGuiHostLoop {
-    const int STitle = 0; const int SMap = 1; const int SPlay = 2; const int SResult = 3; const int SSettings = 4; const int SAch = 5; const int SSkins = 6;
+    const int STitle = 0; const int SMap = 1; const int SPlay = 2; const int SResult = 3; const int SSettings = 4; const int SAch = 5; const int SSkins = 6; const int SLang = 7;
     const int MNormal = 0; const int MDaily = 1; const int MSpeed = 2;
     int screen; int backScreen;
     double time; double screenT;
@@ -32,9 +32,17 @@ public class PfApp : IGuiHostLoop {
     int tutStep; double tutT; bool tutOn; double tutX0;
     string tour; int tourStep; double tourWait; PInput tin;
 
-    public void Start(GuiHost h) { this.Init(); }
+    public void Start(Game.Foundation.Gui.GuiHost h) { this.Init(); KitWin.Init(h, "zan-platformer"); }
+    static bool langReady;
+    public static void InitLang() {
+        if (PfApp.langReady) { return; }
+        PfApp.langReady = true;
+        LangData.Register();
+        Tr.Init("zan-platformer");
+    }
     public void Init() {
         if (Environment.GetEnvironmentVariable("KIT_GPU") != "1") { Canvas.SetBackend(0); }
+        PfApp.InitLang();
         this.tour = Environment.GetEnvironmentVariable("PF_TOUR");
         if (this.tour == "") { this.tour = null; }
         this.prof = new Profile("zan-platformer", this.tour != null ? "tour-profile" : "profile");
@@ -48,7 +56,7 @@ public class PfApp : IGuiHostLoop {
         this.held = new bool[256];
         this.ghosts = new List<Ghost>();
         this.achQ = new List<int>();
-        this.screen = STitle;
+        this.screen = Tr.NeedsPick() ? SLang : STitle;
     }
 
     void FakeProgress() {
@@ -84,9 +92,9 @@ public class PfApp : IGuiHostLoop {
         this.tutOn = i == 0 && mode == MNormal && !this.prof.tutorialDone;
         this.tutStep = 0; this.tutT = 0; this.tutX0 = lv.startX;
         if (lv.boss >= 0) { this.Toast(this.run.boss.name + " · " + this.run.boss.title); }
-        else if (mode == MDaily) { this.Toast("每日挑战 · " + Daily.ModName(this.dailyMod)); }
-        else if (mode == MSpeed) { this.Toast("速通 " + Convert.ToString(this.srCount + 1) + "/" + Convert.ToString(Levels.Main) + " · " + lv.name); }
-        else if (lv.challenge) { this.Toast(lv.name + " · 收集回忆解锁的高难关卡"); }
+        else if (mode == MDaily) { this.Toast(Tr.F("toast.daily", "每日挑战 · {0}", Daily.ModName(this.dailyMod))); }
+        else if (mode == MSpeed) { this.Toast(Tr.F("toast.speed", "速通 {0}/{1} · {2}", Convert.ToString(this.srCount + 1), Convert.ToString(Levels.Main), lv.name)); }
+        else if (lv.challenge) { this.Toast(Tr.F("toast.trial", "{0} · 收集回忆解锁的高难关卡", lv.name)); }
         else { this.Toast(Convert.ToString(lv.biome + 1) + "-" + Convert.ToString(i % 6 + 1) + " " + lv.name + " · " + lv.sub); }
     }
     void ClearInput() { for (int i = 0; i < this.held.Length; i = i + 1) { this.held[i] = false; } this.inp = new PInput(); }
@@ -128,7 +136,7 @@ public class PfApp : IGuiHostLoop {
         if (this.mode == MSpeed) {
             this.srTotal = this.srTotal + r.time;
             this.srCount = this.srCount + 1;
-            if (this.srCount < Levels.Main) { this.StartLevel(this.srCount, MSpeed); this.Toast("分段 " + Clock(this.srTotal) + " · 下一关：" + this.run.lv.name); return; }
+            if (this.srCount < Levels.Main) { this.StartLevel(this.srCount, MSpeed); this.Toast(Tr.F("toast.split", "分段 {0} · 下一关：{1}", Clock(this.srTotal), this.run.lv.name)); return; }
             int tot = (int)(this.srTotal * 1000);
             p.speedDone = p.speedDone + 1;
             if (p.speedBest == 0 || tot < p.speedBest) { p.speedBest = tot; }
@@ -143,10 +151,10 @@ public class PfApp : IGuiHostLoop {
         int stars = p.Stars();
         int[] need = Art.SkinNeed();
         string[] sk = Art.SkinNames();
-        for (int k = 1; k < 5; k = k + 1) { if (stars < need[k]) { return "再收集 " + Convert.ToString(need[k] - stars) + " 颗星核 → 解锁皮肤「" + sk[k] + "」"; } }
+        for (int k = 1; k < 5; k = k + 1) { if (stars < need[k]) { return Tr.F("goal.skin", "再收集 {0} 颗星核 → 解锁皮肤「{1}」", Convert.ToString(need[k] - stars), sk[k]); } }
         int mems = p.Mems();
-        for (int t = Levels.Main; t < Levels.Count(); t = t + 1) { if (mems < Levels.ChallengeNeed(t)) { return "再找 " + Convert.ToString(Levels.ChallengeNeed(t) - mems) + " 段回忆 → 解锁「" + Levels.Names()[t] + "」"; } }
-        return "全部解锁！去刷金牌和速通纪录吧";
+        for (int t = Levels.Main; t < Levels.Count(); t = t + 1) { if (mems < Levels.ChallengeNeed(t)) { return Tr.F("goal.trial", "再找 {0} 段回忆 → 解锁「{1}」", Convert.ToString(Levels.ChallengeNeed(t) - mems), Levels.Names()[t]); } }
+        return Tr.T("goal.all", "全部解锁！去刷金牌和速通纪录吧");
     }
 
     void CheckAch() {
@@ -169,7 +177,8 @@ public class PfApp : IGuiHostLoop {
     static bool IsBlink(int c) { return c == 74 || c == 88 || c == 76; }
     static bool IsDown(int c) { return c == 40 || c == 83; }
 
-    public void Event(GuiHost h, int kind, int code) {
+    public void Event(Game.Foundation.Gui.GuiHost h, int kind, int code) {
+        if (KitWin.Key(kind, code)) { return; }
         if (kind == 2 && code == 0) { this.clicked = true; this.mouseDown = true; }
         if (kind == 3 && code == 0) { this.mouseDown = false; }
         if (kind == 4) {
@@ -187,6 +196,7 @@ public class PfApp : IGuiHostLoop {
             } else if (code == 27) {
                 if (this.confirmReset) { this.confirmReset = false; }
                 else if (this.screen == STitle) { this.stopped = true; if (h != null) { h.RequestStop(); } }
+                else if (this.screen == SLang) { this.Go(this.langBack); }
                 else if (this.screen == SSettings || this.screen == SAch || this.screen == SSkins) { this.Back(); }
                 else if (this.screen == SResult) { this.Go(SMap); }
                 else { this.Go(STitle); }
@@ -208,26 +218,27 @@ public class PfApp : IGuiHostLoop {
         this.Go(this.backScreen);
     }
     void Retry() {
-        if (this.mode == MSpeed) { this.Toast("速通中不能重来，按 Esc 可放弃"); return; }
+        if (this.mode == MSpeed) { this.Toast(Tr.T("toast.noretry", "速通中不能重来，按 Esc 可放弃")); return; }
         this.StartLevel(this.levelIdx, this.mode);
     }
     int NextLevel() {
         for (int i = 0; i < Levels.Main; i = i + 1) { if (this.prof.best[i] == 0) { return i; } }
         return 0;
     }
-    void ToggleMute() { Snd.SetMuted(!Snd.muted); this.Toast(Snd.muted ? "已静音（M 恢复）" : "声音已开启"); }
+    void ToggleMute() { Snd.SetMuted(!Snd.muted); this.Toast(Snd.muted ? Tr.T("toast.muted", "已静音（M 恢复）") : Tr.T("toast.unmuted", "声音已开启")); }
     void Toast(string s) { this.toast = s; this.toastT = 2.4; }
 
-    public void FixedUpdate(GuiHost h, int dt) { }
+    public void FixedUpdate(Game.Foundation.Gui.GuiHost h, int dt) { }
 
-    public void Update(GuiHost h, int dms) {
+    public void Update(Game.Foundation.Gui.GuiHost h, int dms) {
         double dt = Math.Min(0.05, Math.Max(0.001, dms / 1000.0));
         this.mx = G.MouseX(h.MouseX()); this.my = G.MouseY(h.MouseY());
+        KitWin.Update();
         this.Step(h, dt);
         if (this.stopped) { h.RequestStop(); }
     }
 
-    public void Step(GuiHost h, double dt) {
+    public void Step(Game.Foundation.Gui.GuiHost h, double dt) {
         this.time = this.time + dt; this.screenT = this.screenT + dt;
         if (this.toastT > 0) { this.toastT = this.toastT - dt; }
         if (this.dieTipT > 0) { this.dieTipT = this.dieTipT - dt; }
@@ -273,7 +284,7 @@ public class PfApp : IGuiHostLoop {
         }
         if (r.done && r.doneT > 1.4) { this.FinishLevel(); }
     }
-    void TutNext() { this.tutStep = this.tutStep + 1; this.tutT = 0; Snd.Check(); this.hfx.Text(640, 270, "很好！", 0xFF8CE07A, 30); }
+    void TutNext() { this.tutStep = this.tutStep + 1; this.tutT = 0; Snd.Check(); this.hfx.Text(640, 270, Tr.T("tut.good", "很好！"), 0xFF8CE07A, 30); }
 
     double CamTargetX() {
         Player p = this.run.p;
@@ -318,25 +329,25 @@ public class PfApp : IGuiHostLoop {
             }
             else if (e.kind == GEv.Respawn) { Snd.Respawn(); this.fx.Burst(e.x, e.y, 20, 0xFF6FF3FF, 220, 4); this.camX = this.CamTargetX(); }
             else if (e.kind == GEv.Shard) { Snd.Shard(this.time); this.fx.Burst(e.x, e.y, 8, 0xFFFFD98A, 200, 3); }
-            else if (e.kind == GEv.Star) { Snd.Star(); this.fx.Confetti(e.x, e.y, 30, 30); this.fx.Flash(0xFFFFE27A, 0.5); this.hfx.Text(this.SX(e.x), this.SY(e.y) - 30, "星核 " + Convert.ToString(e.n) + "/" + Convert.ToString(r.lv.starTotal), 0xFFFFD34D, 30); }
-            else if (e.kind == GEv.Memory) { Snd.Memory(); this.fx.Confetti(e.x, e.y, 40, 40); this.fx.Flash(0xFFFFB8E8, 0.6); this.hfx.Text(this.SX(e.x), this.SY(e.y) - 34, "找到一段回忆", 0xFFFFB8E8, 30); }
+            else if (e.kind == GEv.Star) { Snd.Star(); this.fx.Confetti(e.x, e.y, 30, 30); this.fx.Flash(0xFFFFE27A, 0.5); this.hfx.Text(this.SX(e.x), this.SY(e.y) - 30, Tr.F("fx.star", "星核 {0}/{1}", Convert.ToString(e.n), Convert.ToString(r.lv.starTotal)), 0xFFFFD34D, 30); }
+            else if (e.kind == GEv.Memory) { Snd.Memory(); this.fx.Confetti(e.x, e.y, 40, 40); this.fx.Flash(0xFFFFB8E8, 0.6); this.hfx.Text(this.SX(e.x), this.SY(e.y) - 34, Tr.T("fx.memory", "找到一段回忆"), 0xFFFFB8E8, 30); }
             else if (e.kind == GEv.Stomp) { Snd.Stomp(); this.fx.Burst(e.x, e.y, 16, 0xFFFFE9C0, 260, 4); this.Shake(4); this.sqX = 0.8; this.sqY = 1.25; this.hfx.Text(this.SX(e.x), this.SY(e.y) - 20, "+25", 0xFFFFF1D6, 20); }
             else if (e.kind == GEv.Slash) {
                 Snd.Slash(e.n); this.Shake(6 + e.n); this.fx.Burst(e.x, e.y, 24, 0xFF6FF3FF, 380, 5); this.fx.Burst(e.x, e.y, 10, 0xFFFFFFFF, 240, 3);
                 this.fx.Flash(0xFF6FF3FF, 0.35);
-                string t = e.n >= 2 ? "连锁 ×" + Convert.ToString(e.n) : "相位斩";
+                string t = e.n >= 2 ? Tr.F("fx.chain", "连锁 ×{0}", Convert.ToString(e.n)) : Tr.T("fx.slash", "相位斩");
                 this.hfx.Text(this.SX(e.x), this.SY(e.y) - 34, t, e.n >= 3 ? 0xFFFFD34D : 0xFFA6FFF4, 24 + Math.Min(5, e.n) * 3);
             }
-            else if (e.kind == GEv.Check) { Snd.Check(); this.fx.Burst(e.x, e.y - 70, 24, 0xFF6FF3FF, 260, 4); this.Toast("信标已点亮 · 失误将从这里重来"); }
+            else if (e.kind == GEv.Check) { Snd.Check(); this.fx.Burst(e.x, e.y - 70, 24, 0xFF6FF3FF, 260, 4); this.Toast(Tr.T("toast.check", "信标已点亮 · 失误将从这里重来")); }
             else if (e.kind == GEv.Goal) { Snd.Goal(); this.fx.Confetti(e.x, e.y, 60, 60); this.fx.Flash(0xFFFFFFFF, 0.8); }
             else if (e.kind == GEv.Flip) { Snd.Flip(); this.fx.Burst(e.x, e.y, 20, 0xFF8CFFD8, 300, 4); this.sqX = 0.7; this.sqY = 1.3; }
             else if (e.kind == GEv.Switch) { Snd.Switch(); this.fx.Burst(e.x, e.y, 16, e.n == 0 ? 0xFF3C8CFF : 0xFFFF4E6A, 260, 4); this.Shake(3); }
-            else if (e.kind == GEv.GateOpen) { Snd.Gate(); this.fx.Burst(e.x, e.y, 16, 0xFF8FD8FF, 260, 4); this.Toast("冰门开启 6 秒 · 快！"); }
+            else if (e.kind == GEv.GateOpen) { Snd.Gate(); this.fx.Burst(e.x, e.y, 16, 0xFF8FD8FF, 260, 4); this.Toast(Tr.T("toast.gate", "冰门开启 6 秒 · 快！")); }
             else if (e.kind == GEv.BossHit) {
                 Snd.BossHit(); this.Shake(14); this.fx.Flash(0xFFFFFFFF, 0.7); this.fx.Burst(e.x, e.y, 40, 0xFFFFE27A, 480, 6);
-                this.hfx.Text(this.SX(e.x), this.SY(e.y) - 60, e.n > 0 ? "命中！还剩 " + Convert.ToString(e.n) : "击破！", 0xFFFFE27A, 34);
+                this.hfx.Text(this.SX(e.x), this.SY(e.y) - 60, e.n > 0 ? Tr.F("fx.bosshit", "命中！还剩 {0}", Convert.ToString(e.n)) : Tr.T("fx.bossbreak", "击破！"), 0xFFFFE27A, 34);
             }
-            else if (e.kind == GEv.BossDown) { Snd.BossDown(); this.Shake(20); this.fx.Confetti(e.x, e.y, 90, 120); this.fx.Flash(0xFFFFFFFF, 1.0); this.Toast("首领被击败！跃迁门已开启"); }
+            else if (e.kind == GEv.BossDown) { Snd.BossDown(); this.Shake(20); this.fx.Confetti(e.x, e.y, 90, 120); this.fx.Flash(0xFFFFFFFF, 1.0); this.Toast(Tr.T("toast.bossdown", "首领被击败！跃迁门已开启")); }
             else if (e.kind == GEv.BossShot) { Snd.Shot(); }
             else if (e.kind == GEv.BossSlam) { Snd.Pound(); this.Shake(e.n == 1 ? 12 : 9); this.Dust(e.x, e.y, 14); }
         }
@@ -344,7 +355,7 @@ public class PfApp : IGuiHostLoop {
     }
     void DailyFail() {
         this.resFail = true; this.resT = 0; this.resRank = 3; this.resScore = 0; this.resMedal = 9; this.resNewBest = false; this.resNewMedal = false;
-        this.resHint = "一命模式：明天还有新的挑战";
+        this.resHint = Tr.T("goal.dailyfail", "一命模式：明天还有新的挑战");
         this.prof.deaths = this.prof.deaths + 1; this.prof.Save();
         this.screen = SResult; this.screenT = 0; Snd.Music(0);
     }
@@ -363,7 +374,7 @@ public class PfApp : IGuiHostLoop {
     double SY(double wy) { return wy - this.camY; }
 
     // ---------------- 渲染 ----------------
-    public void Render(GuiHost h, Canvas c, double alpha) { this.Frame(c, h.StageWidth(), h.StageHeight()); }
+    public void Render(Game.Foundation.Gui.GuiHost h, Canvas c, double alpha) { this.Frame(c, h.StageWidth(), h.StageHeight()); }
 
     void Frame(Canvas c, int sw, int sh) {
         G.Begin(c, sw, sh);
@@ -375,7 +386,8 @@ public class PfApp : IGuiHostLoop {
         else if (this.screen == SResult) { this.DrawPlayScene(); this.DrawResult(); }
         else if (this.screen == SSettings) { this.DrawSettings(); }
         else if (this.screen == SAch) { this.DrawAch(); }
-        else { this.DrawSkins(); }
+        else if (this.screen == SSkins) { this.DrawSkins(); }
+        else { this.DrawLang(); }
         if (this.screenT < 0.25) { G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, G.A(0xFF0A0614, 1 - this.screenT / 0.25)); }
         this.hfx.Draw();
         if (this.toastT > 0 && this.toast != null) { this.DrawToast(); }
@@ -402,8 +414,8 @@ public class PfApp : IGuiHostLoop {
         G.Circle(x + 38, y + 37, 24, 0xFF5A3A10);
         G.Ring(x + 38, y + 37, 24, 0xFFFFC23A, 2.5);
         Art.Star(x + 38, y + 37, 13, 0, 0xFFFFC23A);
-        G.TextL(x + 72, y + 24, "成就解锁", 0xFFFFC56B, 14, true);
-        G.TextL(x + 72, y + 50, Ach.Names()[i], 0xFFFFF1D6, 20, true);
+        G.TextL(x + 72, y + 24, Tr.T("ach.unlocked", "成就解锁"), 0xFFFFC56B, 14, true);
+        G.TextL(x + 72, y + 50, Ach.Names()[i], 0xFFFFF1D6, Tr.Fit(Ach.Names()[i], w - 86, 20, 12), true);
     }
 
     void DrawPlay() {
@@ -499,7 +511,7 @@ public class PfApp : IGuiHostLoop {
         }
         if (this.dieTipT > 0 && this.dieTip != null && this.screen == SPlay) {
             double a = Math.Min(1, this.dieTipT * 2);
-            string tip = "失误：" + this.dieTip;
+            string tip = Tr.F("hud.dietip", "失误：{0}", this.dieTip);
             double w = G.Measure(tip, 18) + 44;
             double ty = r.boss != null ? 560 : 600;
             G.RRect(640 - w / 2, ty, w, 38, 19, G.A(0xE0401018, a));
@@ -544,20 +556,22 @@ public class PfApp : IGuiHostLoop {
         G.RRect(258, 50, 88, 24, 12, ch ? 0xFF1E5C6E : 0xFF2A2A3A);
         if (ch) { G.Glow(272, 62, 14, 0x906FF3FF, 160); }
         G.Circle(272, 62, 6, ch ? 0xFF6FF3FF : 0xFF5A5A6A);
-        G.TextL(284, 62, r.p.infinite ? "无限" : "跃迁", ch ? 0xFFDFFBFF : 0xFF8A8A9A, 15, true);
+        string bl = r.p.infinite ? Tr.T("hud.infinite", "无限") : Tr.T("hud.blink", "跃迁");
+        G.TextL(284, 62, bl, ch ? 0xFFDFFBFF : 0xFF8A8A9A, Tr.Fit(bl, 58, 15, 10), true);
         G.RRect(550, 16, 180, 56, 16, 0xC0141022);
         bool under = r.time <= lv.parTime;
         double shown = this.mode == MSpeed ? this.srTotal + r.time : r.time;
         G.TextC(640, 38, Clock(shown), under ? 0xFFFFFFFF : 0xFFFFB08A, 24, true);
-        string sub = this.mode == MSpeed ? "速通总计 · 本关 " + Clock(r.time) : "金牌 " + Clock(lv.parTime);
-        G.TextC(640, 60, sub, under ? 0xFFFFD98A : 0xFF9AB0D0, 13, false);
+        string sub = this.mode == MSpeed ? Tr.F("hud.speedsub", "速通总计 · 本关 {0}", Clock(r.time)) : Tr.F("hud.gold", "金牌 {0}", Clock(lv.parTime));
+        G.TextC(640, 60, sub, under ? 0xFFFFD98A : 0xFF9AB0D0, Tr.Fit(sub, 168, 13, 10), false);
         G.RRect(1062, 16, 200, 56, 16, 0xC0141022);
-        G.TextL(1080, 34, "失误 " + Convert.ToString(r.deaths), 0xFFFFC0B0, 17, true);
-        string rs = this.dailyMod >= 0 ? "每日挑战" : (this.prof.assist ? "辅助模式" : "最高连锁 " + Convert.ToString(r.bestChain));
-        G.TextL(1080, 58, rs, 0xFFA6FFF4, 15, false);
+        string dtx = Tr.F("hud.deaths", "失误 {0}", Convert.ToString(r.deaths));
+        G.TextL(1080, 34, dtx, 0xFFFFC0B0, Tr.Fit(dtx, 170, 17, 11), true);
+        string rs = this.dailyMod >= 0 ? Tr.T("menu.daily", "每日挑战") : (this.prof.assist ? Tr.T("hud.assist", "辅助模式") : Tr.F("hud.bestchain", "最高连锁 {0}", Convert.ToString(r.bestChain)));
+        G.TextL(1080, 58, rs, 0xFFA6FFF4, Tr.Fit(rs, 170, 15, 10), false);
         if (r.chain >= 2) {
             double pulse = 1 + 0.08 * Math.Sin(this.time * 18);
-            G.TextShadowC(640, 150, "连锁 ×" + Convert.ToString(r.chain), 0xFFFFD34D, 30 * pulse, 0xA0000000, 2);
+            G.TextShadowC(640, 150, Tr.F("fx.chain", "连锁 ×{0}", Convert.ToString(r.chain)), 0xFFFFD34D, 30 * pulse, 0xA0000000, 2);
         }
         if (lv.gateT > 0) {
             double k = lv.gateT / Tun.GateDur;
@@ -568,8 +582,9 @@ public class PfApp : IGuiHostLoop {
             Boss bs = r.boss;
             double w = 520; double x = 640 - w / 2; double y = 664;
             G.RRect(x - 12, y - 30, w + 24, 56, 14, 0xD0141022);
-            G.TextL(x, y - 14, bs.name, 0xFFFFE2A8, 16, true);
-            G.TextR(x + w, y - 14, bs.vulnerable ? "破绽！现在攻击" : bs.title, bs.vulnerable ? 0xFFFFE27A : 0xFF9AB0D0, 13, false);
+            G.TextL(x, y - 14, bs.name, 0xFFFFE2A8, Tr.Fit(bs.name, 200, 16, 11), true);
+            string btt = bs.vulnerable ? Tr.T("hud.bossopen", "破绽！现在攻击") : bs.title;
+            G.TextR(x + w, y - 14, btt, bs.vulnerable ? 0xFFFFE27A : 0xFF9AB0D0, Tr.Fit(btt, 300, 13, 10), false);
             for (int i = 0; i < bs.maxHp; i = i + 1) {
                 double sw = (w - (bs.maxHp - 1) * 6) / bs.maxHp;
                 double sx = x + i * (sw + 6);
@@ -579,18 +594,21 @@ public class PfApp : IGuiHostLoop {
         }
         if (r.chaseOn && r.p.x - r.wallX < 360) {
             double a = 0.5 + 0.5 * Math.Sin(this.time * 10);
-            G.TextL(30, 360, "◀ 虚空之潮", G.A(0xFFFF8AD0, 0.5 + 0.5 * a), 22, true);
+            G.TextL(30, 360, "◀ " + Tr.T("hud.tide", "虚空之潮"), G.A(0xFFFF8AD0, 0.5 + 0.5 * a), 22, true);
         }
         if (this.screenT < 7 && this.levelIdx <= 1 && !this.tutOn && this.mode == MNormal) {
             double a = Math.Min(1, 7 - this.screenT);
             double x = 380; double y = 700;
-            x = this.KeyHint(x, y, "A D", "移动", a);
-            x = this.KeyHint(x, y, "空格", "跳", a);
-            x = this.KeyHint(x, y, "J", "跃迁（可配方向）", a);
-            x = this.KeyHint(x, y, "S", "下砸", a);
-            this.KeyHint(x, y, "R", "重来", a);
+            double hw0 = this.HintW("A D", Tr.T("hint.move", "移动")) + this.HintW(Tr.T("key.space", "空格"), Tr.T("hint.jump", "跳")) + this.HintW("J", Tr.T("hint.blink", "跃迁（可配方向）")) + this.HintW("S", Tr.T("hint.pound", "下砸")) + this.HintW("R", Tr.T("hint.retry", "重来"));
+            x = 640 - hw0 / 2;
+            x = this.KeyHint(x, y, "A D", Tr.T("hint.move", "移动"), a);
+            x = this.KeyHint(x, y, Tr.T("key.space", "空格"), Tr.T("hint.jump", "跳"), a);
+            x = this.KeyHint(x, y, "J", Tr.T("hint.blink", "跃迁（可配方向）"), a);
+            x = this.KeyHint(x, y, "S", Tr.T("hint.pound", "下砸"), a);
+            this.KeyHint(x, y, "R", Tr.T("hint.retry", "重来"), a);
         }
     }
+    double HintW(string k, string label) { return Art.KeyW(k) + G.Measure(label, 15) + 26; }
     double KeyHint(double x, double y, string k, string label, double a) {
         G.RRect(x - 4, y - 16, Art.KeyW(k) + G.Measure(label, 15) + 18, 32, 8, G.A(0x80141022, a));
         Art.Key(x, y, k);
@@ -600,8 +618,8 @@ public class PfApp : IGuiHostLoop {
     }
 
     void DrawTutorial() {
-        string[] keys = new string[] { "A D", "空格", "J", "S", "" };
-        string[] txt = new string[] { "左右移动：按住 A 或 D", "跳跃：按空格，按住跳得更高", "跃迁：跳到空中再按 J（可配合方向）", "下砸：在空中按 S", "完成！收集晶片，抵达远处的跃迁门" };
+        string[] keys = new string[] { "A D", Tr.T("key.space", "空格"), "J", "S", "" };
+        string[] txt = new string[] { Tr.T("tut.0", "左右移动：按住 A 或 D"), Tr.T("tut.1", "跳跃：按空格，按住跳得更高"), Tr.T("tut.2", "跃迁：跳到空中再按 J（可配合方向）"), Tr.T("tut.3", "下砸：在空中按 S"), Tr.T("tut.4", "完成！收集晶片，抵达远处的跃迁门") };
         int s = this.tutStep;
         double a = Math.Min(1, this.tutT * 3);
         double w = 640; double x = 640 - w / 2; double y = 150;
@@ -609,7 +627,7 @@ public class PfApp : IGuiHostLoop {
         G.RGrad(x, y, w, 92, 18, 0xF0263A5C, 0xF0162238);
         double pul = 0.5 + 0.5 * Math.Sin(this.time * 6);
         G.RStroke(x, y, w, 92, 18, G.A(0xFFFFC56B, 0.6 + 0.4 * pul), 2.5);
-        G.TextL(x + 24, y + 24, "新手教学 " + Convert.ToString(Math.Min(s + 1, 5)) + "/5", 0xFFFFC56B, 15, true);
+        G.TextL(x + 24, y + 24, Tr.F("tut.title", "新手教学 {0}/5", Convert.ToString(Math.Min(s + 1, 5))), 0xFFFFC56B, 15, true);
         for (int i = 0; i < 5; i = i + 1) { G.Circle(x + w - 110 + i * 20, y + 24, 5, i < s ? 0xFF8CE07A : (i == s ? 0xFFFFC56B : 0x50FFFFFF)); }
         double tx = x + 24;
         if (keys[s] != "") {
@@ -617,7 +635,7 @@ public class PfApp : IGuiHostLoop {
             Art.Key(tx, y + 60, keys[s]);
             tx = tx + Art.KeyW(keys[s]) + 14;
         }
-        G.TextL(tx, y + 60, txt[s], G.A(0xFFFFF6E6, a), 21, true);
+        G.TextL(tx, y + 60, txt[s], G.A(0xFFFFF6E6, a), Tr.Fit(txt[s], x + w - 24 - tx, 21, 12), true);
         Player p = this.run.p;
         double hx = this.SX(p.x); double hy = this.SY(p.RealCY(this.run.lv)) - 50 - pul * 6;
         Art.Tri(hx - 10, hy - 14, hx + 10, hy - 14, hx, hy, 0xFFFFC56B);
@@ -627,17 +645,18 @@ public class PfApp : IGuiHostLoop {
         Ui.Dim(0.55);
         double w = 440; double h = 456; double x = 640 - w / 2; double y = 132;
         Art.Panel(x, y, w, h);
-        G.TextC(640, y + 48, "暂停", 0xFFFFF1D6, 34, true);
-        G.TextC(640, y + 84, this.run.lv.name + " · " + Clock(this.run.time) + " · 失误 " + Convert.ToString(this.run.deaths), 0xFF9AB0D0, 16, false);
+        G.TextC(640, y + 48, Tr.T("pause.title", "暂停"), 0xFFFFF1D6, 34, true);
+        string psub = Tr.F("pause.sub", "{0} · {1} · 失误 {2}", this.run.lv.name, Clock(this.run.time), Convert.ToString(this.run.deaths));
+        G.TextC(640, y + 84, psub, 0xFF9AB0D0, Tr.Fit(psub, w - 40, 16, 11), false);
         double bx = x + 80; double bw = 280;
-        if (Art.Button(bx, y + 112, bw, 50, "继续", true, true, 20)) { this.paused = false; }
-        if (Art.Button(bx, y + 174, bw, 50, this.mode == MSpeed ? "放弃速通" : "重来本关", false, true, 20)) {
+        if (Art.Button(bx, y + 112, bw, 50, Tr.T("pause.resume", "继续"), true, true, 20)) { this.paused = false; }
+        if (Art.Button(bx, y + 174, bw, 50, this.mode == MSpeed ? Tr.T("pause.quitspeed", "放弃速通") : Tr.T("pause.retry", "重来本关"), false, true, 20)) {
             if (this.mode == MSpeed) { this.Go(STitle); } else { this.StartLevel(this.levelIdx, this.mode); }
             return;
         }
-        if (Art.Button(bx, y + 236, bw, 50, "设置", false, true, 20)) { this.backScreen = SPlay; this.screen = SSettings; this.screenT = 0; return; }
-        if (Art.Button(bx, y + 298, bw, 50, "返回地图", false, true, 20)) { this.Go(SMap); return; }
-        if (Art.Button(bx, y + 360, bw, 50, "回到标题", false, true, 20)) { this.Go(STitle); return; }
+        if (Art.Button(bx, y + 236, bw, 50, Tr.T("menu.settings", "设置"), false, true, 20)) { this.backScreen = SPlay; this.screen = SSettings; this.screenT = 0; return; }
+        if (Art.Button(bx, y + 298, bw, 50, Tr.T("menu.backmap", "返回地图"), false, true, 20)) { this.Go(SMap); return; }
+        if (Art.Button(bx, y + 360, bw, 50, Tr.T("pause.title2", "回到标题"), false, true, 20)) { this.Go(STitle); return; }
     }
 
     // ---------------- 标题 ----------------
@@ -661,31 +680,63 @@ public class PfApp : IGuiHostLoop {
         Art.Crystal(990, gy - 110, this.time, true);
         double ty = 120 + Math.Sin(this.time * 1.4) * 4;
         G.Glow(640, ty, 300, 0x40FFC56B, 100);
-        G.TextShadowC(640, ty, "跃迁山谷", 0xFFFFF1D6, 88, 0xA0402040, 5);
-        G.TextC(640, ty + 64, "一跳 · 一闪 · 斩穿五片山谷", 0xFFFFE2A8, 21, true);
+        string gt = Tr.T("game.title", "跃迁山谷");
+        G.TextShadowC(640, ty, gt, 0xFFFFF1D6, Tr.Fit(gt, 1000, 88, 40), 0xA0402040, 5);
+        string tag = Tr.T("game.tagline", "一跳 · 一闪 · 斩穿五片山谷");
+        G.TextC(640, ty + 64, tag, 0xFFFFE2A8, Tr.Fit(tag, 900, 21, 13), true);
         double bx = 640 - 160; double by = 236; double bw = 320;
         Profile p = this.prof;
-        string cont = p.best[0] == 0 ? "开始冒险" : "继续冒险 · " + Levels.Names()[this.NextLevel()];
+        string cont = p.best[0] == 0 ? Tr.T("menu.start", "开始冒险") : Tr.F("menu.continue", "继续冒险 · {0}", Levels.Names()[this.NextLevel()]);
         if (Art.Button(bx, by, bw, 56, cont, true, true, 21)) { this.StartLevel(this.NextLevel(), MNormal); return; }
-        if (Art.Button(bx, by + 66, bw, 48, "关卡地图", false, true, 19)) { this.Go(SMap); return; }
+        if (Art.Button(bx, by + 66, bw, 48, Tr.T("menu.map", "关卡地图"), false, true, 19)) { this.Go(SMap); return; }
         bool canSpeed = p.Cleared() >= Levels.Main;
         bool canDaily = p.Cleared() >= 3;
-        if (Art.Button(bx, by + 124, 155, 48, "速通模式", false, canSpeed, 18)) { this.srTotal = 0; this.srCount = 0; this.StartLevel(0, MSpeed); return; }
-        if (Art.Button(bx + 165, by + 124, 155, 48, "每日挑战", false, canDaily, 18)) { this.StartLevel(Daily.LevelOf(Daily.Today()), MDaily); return; }
-        if (Art.Button(bx, by + 182, 100, 46, "成就", false, true, 17)) { this.backScreen = STitle; this.Go(SAch); return; }
-        if (Art.Button(bx + 110, by + 182, 100, 46, "皮肤", false, true, 17)) { this.backScreen = STitle; this.Go(SSkins); return; }
-        if (Art.Button(bx + 220, by + 182, 100, 46, "设置", false, true, 17)) { this.backScreen = STitle; this.Go(SSettings); return; }
-        if (!canSpeed && Ui.Hit(bx, by + 124, 155, 48)) { Ui.Tip(bx - 250, by + 110, "速通模式", "通关全部 30 个主线关卡后解锁：连续挑战 30 关，记录总时间。"); }
-        if (!canDaily && Ui.Hit(bx + 165, by + 124, 155, 48)) { Ui.Tip(bx + 330, by + 110, "每日挑战", "通关前 3 关后解锁：每天一关，附带一个特殊规则。"); }
-        Ui.DrawTip();
-        string prog = "通关 " + Convert.ToString(p.Cleared()) + "/30   星核 " + Convert.ToString(p.Stars()) + "/" + Convert.ToString(p.StarsMax())
-            + "   回忆 " + Convert.ToString(p.Mems()) + "/25   金牌 " + Convert.ToString(p.Golds());
-        double pw = G.Measure(prog, 16) + 48;
+        if (Art.Button(bx, by + 124, 155, 48, Tr.T("menu.speed", "速通模式"), false, canSpeed, 18)) { this.srTotal = 0; this.srCount = 0; this.StartLevel(0, MSpeed); return; }
+        if (Art.Button(bx + 165, by + 124, 155, 48, Tr.T("menu.daily", "每日挑战"), false, canDaily, 18)) { this.StartLevel(Daily.LevelOf(Daily.Today()), MDaily); return; }
+        if (Art.Button(bx - 60, by + 182, 140, 46, Tr.T("menu.ach", "成就"), false, true, 17)) { this.backScreen = STitle; this.Go(SAch); return; }
+        if (Art.Button(bx + 90, by + 182, 140, 46, Tr.T("menu.skins", "皮肤"), false, true, 17)) { this.backScreen = STitle; this.Go(SSkins); return; }
+        if (Art.Button(bx + 240, by + 182, 140, 46, Tr.T("menu.settings", "设置"), false, true, 17)) { this.backScreen = STitle; this.Go(SSettings); return; }
+        if (!canSpeed && Ui.Hit(bx, by + 124, 155, 48)) { this.Tip(bx - 250, by + 110, Tr.T("menu.speed", "速通模式"), Tr.T("tip.speed", "通关全部 30 个主线关卡后解锁：连续挑战 30 关，记录总时间。")); }
+        if (!canDaily && Ui.Hit(bx + 165, by + 124, 155, 48)) { this.Tip(bx + 330, by + 110, Tr.T("menu.daily", "每日挑战"), Tr.T("tip.daily", "通关前 3 关后解锁：每天一关，附带一个特殊规则。")); }
+        this.DrawTip();
+        string prog = Tr.F("title.prog1", "通关 {0}/30   星核 {1}/{2}", Convert.ToString(p.Cleared()), Convert.ToString(p.Stars()), Convert.ToString(p.StarsMax()))
+            + "   " + Tr.F("title.prog2", "回忆 {0}/25   金牌 {1}", Convert.ToString(p.Mems()), Convert.ToString(p.Golds()));
+        double pfs = Tr.Fit(prog, 1100, 16, 11);
+        double pw = G.Measure(prog, pfs) + 48;
         G.RRect(640 - pw / 2, 500, pw, 36, 18, 0xA0141022);
-        G.TextC(640, 518, prog, 0xFFFFF1D6, 16, true);
-        if (p.speedBest > 0) { G.TextC(640, 554, "速通最佳 " + Clock(p.speedBest / 1000.0), 0xFFFFD98A, 15, true); }
+        G.TextC(640, 518, prog, 0xFFFFF1D6, pfs, true);
+        if (p.speedBest > 0) { G.TextC(640, 554, Tr.F("title.speedbest", "速通最佳 {0}", Clock(p.speedBest / 1000.0)), 0xFFFFD98A, 15, true); }
         G.TextL(18, 704, "v3.0", 0x90FFFFFF, 13, false);
-        G.TextR(1262, 704, "Enter 开始 · M 静音 · Esc 退出", 0xB0FFFFFF, 14, false);
+        G.TextR(1262, 704, Tr.T("title.keys", "Enter 开始 · M 静音 · Esc 退出"), 0xB0FFFFFF, 14, false);
+    }
+
+    string tipT; string tipB; double tipX; double tipY;
+    void Tip(double x, double y, string t, string b) { this.tipT = t; this.tipB = b; this.tipX = x; this.tipY = y; }
+    void DrawTip() {
+        if (this.tipT == null) { return; }
+        double w = 300;
+        double x = Math.Max(8, Math.Min(1280 - w - 8, this.tipX));
+        List<string> ls = Tr.Wrap(this.tipB, w - 24, 15);
+        double h = 44 + ls.Count * 20;
+        G.Shadow(x, this.tipY + 4, w, h, 10, 14, 0xC0000000);
+        G.RRect(x, this.tipY, w, h, 10, 0xF5141022);
+        G.RStroke(x, this.tipY, w, h, 10, 0xFF6FB8E8, 1.5);
+        G.TextL(x + 12, this.tipY + 20, this.tipT, 0xFFFFE2A8, 17, true);
+        for (int i = 0; i < ls.Count; i = i + 1) { G.Text(x + 12, this.tipY + 34 + i * 20, ls[i], 0xFFF0E4CC, 15, false); }
+        this.tipT = null;
+    }
+
+    // ---------------- 语言 ----------------
+    int langBack = STitle;
+    void DrawLang() {
+        Art.Sky(0, this.time * 20, 0, this.time);
+        Ui.Dim(0.45);
+        double w = 820; double h = 470; double x = 640 - w / 2; double y = 110;
+        Art.Panel(x, y, w, h);
+        G.TextC(640, y + 46, "语言 · Language", 0xFFFFF1D6, 30, true);
+        G.TextC(640, y + 82, Tr.T("lang.hint", "选择游戏语言，之后可在设置里更改"), 0xFF9AB0D0, Tr.Fit(Tr.T("lang.hint", "选择游戏语言，之后可在设置里更改"), w - 60, 16, 11), false);
+        if (Tr.Picker(x + 40, y + 116, w - 80, 270)) { this.Toast(Tr.Name(Tr.Code())); }
+        if (Art.Button(640 - 110, y + h - 74, 220, 52, Tr.T("lang.ok", "确定"), true, true, 20)) { this.Go(this.langBack); }
     }
 
     // ---------------- 地图 ----------------
@@ -698,8 +749,9 @@ public class PfApp : IGuiHostLoop {
         Art.Sky(biome, this.time * 20, 0, this.time);
         Ui.Dim(0.3);
         Profile p = this.prof;
-        G.TextShadowC(640, 40, "关卡地图", 0xFFFFF1D6, 32, 0xA0000000, 3);
-        string[] tabs = new string[] { "晨雾苔谷", "幽光晶洞", "霜原", "锈炉工坊", "虚空星海", "试炼" };
+        G.TextShadowC(640, 40, Tr.T("menu.map", "关卡地图"), 0xFFFFF1D6, 32, 0xA0000000, 3);
+        string[] bnm = Levels.BiomeNames();
+        string[] tabs = new string[] { bnm[0], bnm[1], bnm[2], bnm[3], bnm[4], Tr.T("map.trials", "试炼") };
         double tw = 186; double tx0 = 640 - (tw * 6 + 50) / 2;
         for (int t = 0; t < 6; t = t + 1) {
             double x = tx0 + t * (tw + 10); double y = 72;
@@ -709,7 +761,7 @@ public class PfApp : IGuiHostLoop {
             Biome bb = Biome.Of(t == 5 ? 4 : t);
             G.RRect(x, y, tw, 40, 12, on ? G.Lerp(bb.cap, 0xFF000000, 0.45) : (hov ? 0xC0303850 : 0xA0141022));
             if (on) { G.RStroke(x, y, tw, 40, 12, bb.capHi, 2); }
-            G.TextC(x + tw / 2, y + 20, tabs[t], open ? 0xFFFFF1D6 : 0xFF6A6A7A, 17, true);
+            G.TextC(x + tw / 2, y + 20, tabs[t], open ? 0xFFFFF1D6 : 0xFF6A6A7A, Tr.Fit(tabs[t], tw - 16, 17, 10), true);
             if (!open) { G.Rect(x + 14, y + 19, tw - 28, 1.5, 0x806A6A7A); }
             if (open && Ui.Click(x, y, tw, 40)) { this.mapTab = t; this.mapSel = 0; Snd.Tick(); }
         }
@@ -739,12 +791,13 @@ public class PfApp : IGuiHostLoop {
             G.VGrad(x, y + 150, cw, chh - 166, 0x00000000, 0xD0000000);
             G.c.PopClip();
             G.RRect(x, y + chh - 24, cw, 24, 12, 0xD0000000);
-            string num = li >= Levels.Main ? "试炼 " + Convert.ToString(k + 1) : Convert.ToString(Levels.Biome(li) + 1) + "-" + Convert.ToString(k + 1);
+            string num = li >= Levels.Main ? Tr.F("map.trialn", "试炼 {0}", Convert.ToString(k + 1)) : Convert.ToString(Levels.Biome(li) + 1) + "-" + Convert.ToString(k + 1);
             G.TextL(x + 14, y + 24, num, 0xB0FFFFFF, 16, true);
-            G.TextL(x + 14, y + 54, Levels.Names()[li], 0xFFFFFFFF, 21, true);
+            string lnm = Levels.Names()[li];
+            G.TextL(x + 14, y + 54, lnm, 0xFFFFFFFF, Tr.Fit(lnm, cw - 24, 21, 11), true);
             if (boss) {
                 G.RRect(x + cw - 62, y + 12, 50, 24, 12, 0xFFB8231F);
-                G.TextC(x + cw - 37, y + 24, "首领", 0xFFFFFFFF, 13, true);
+                G.TextC(x + cw - 37, y + 24, Tr.T("map.boss", "首领"), 0xFFFFFFFF, Tr.Fit(Tr.T("map.boss", "首领"), 44, 13, 9), true);
                 G.Circle(x + cw / 2, y + 128, 32, 0x90000000);
                 G.Circle(x + cw / 2 - 11, y + 122, 7, 0xFFFFC0B0);
                 G.Circle(x + cw / 2 + 11, y + 122, 7, 0xFFFFC0B0);
@@ -754,8 +807,8 @@ public class PfApp : IGuiHostLoop {
                 G.RRect(x, y, cw, chh, 16, 0xB0101018);
                 G.RRect(x + cw / 2 - 16, y + 120, 32, 26, 5, 0xFFB0B0C0);
                 G.Ring(x + cw / 2, y + 120, 11, 0xFFB0B0C0, 4);
-                string why = li >= Levels.Main ? "集齐 " + Convert.ToString(Levels.ChallengeNeed(li)) + " 段回忆" : "通关上一关解锁";
-                G.TextC(x + cw / 2, y + 176, why, 0xFFC0C0D0, 15, true);
+                string why = li >= Levels.Main ? Tr.F("map.needmem", "集齐 {0} 段回忆", Convert.ToString(Levels.ChallengeNeed(li))) : Tr.T("map.locked", "通关上一关解锁");
+                PfText.WrapC(x + cw / 2, y + 168, cw - 24, why, 0xFFC0C0D0, 14, 18);
                 continue;
             }
             if (!boss && li < Levels.Main) {
@@ -766,9 +819,10 @@ public class PfApp : IGuiHostLoop {
                 G.Diamond(x + 118, y + 228, 8, p.mem[li] == 1 ? 0xFFFFB8E8 : 0x40FFFFFF);
             }
             if (p.medal[li] <= 2) { Art2.Medal(x + cw - 30, y + 236, 11, p.medal[li]); }
-            string bt = p.best[li] > 0 ? "最佳 " + Clock(p.best[li] / 1000.0) : "未通关";
-            G.TextL(x + 14, y + 262, bt, 0xFFFFF1D6, 15, true);
-            G.TextL(x + 14, y + 284, "金牌 " + Clock(Par.Gold(li)), 0xFFFFD98A, 13, false);
+            string bt = p.best[li] > 0 ? Tr.F("map.best", "最佳 {0}", Clock(p.best[li] / 1000.0)) : Tr.T("map.notyet", "未通关");
+            G.TextL(x + 14, y + 262, bt, 0xFFFFF1D6, Tr.Fit(bt, cw - 28, 15, 10), true);
+            string gtx = Tr.F("hud.gold", "金牌 {0}", Clock(Par.Gold(li)));
+            G.TextL(x + 14, y + 284, gtx, 0xFFFFD98A, Tr.Fit(gtx, cw - 28, 13, 9), false);
             if (sel) { G.RStroke(x - 2, y - 2, cw + 4, chh + 4, 18, 0xFFFFC56B, 3); }
             if (Ui.Click(x, y, cw, chh)) { Snd.Button(); this.StartLevel(li, MNormal); return; }
         }
@@ -777,24 +831,26 @@ public class PfApp : IGuiHostLoop {
         G.RStroke(80, by, 1120, 136, 18, 0x606FB8E8, 1.2);
         int d = Daily.Today();
         int dl = Daily.LevelOf(d);
-        G.TextL(108, by + 30, "每日挑战", 0xFFFFC56B, 20, true);
-        G.TextL(108, by + 62, Levels.Names()[dl], 0xFFFFF1D6, 17, true);
-        G.TextL(108, by + 88, Daily.ModName(Daily.Mod(d)), 0xFFD0D8E8, 14, false);
-        string db = p.dailyDay == d && p.dailyBest > 0 ? "今日最佳 " + Clock(p.dailyBest / 1000.0) : "今天还没挑战";
-        G.TextL(108, by + 114, db + " · 连续 " + Convert.ToString(p.dailyStreak) + " 天", 0xFF9AB0D0, 14, false);
-        if (Art.Button(470, by + 44, 170, 50, "开始挑战", true, p.Cleared() >= 3, 18)) { this.StartLevel(dl, MDaily); return; }
-        G.TextL(690, by + 30, "收集进度", 0xFFFFC56B, 20, true);
-        this.Bar(690, by + 64, 240, "星核", p.Stars(), p.StarsMax(), 0xFFFFC23A);
-        this.Bar(690, by + 100, 240, "回忆", p.Mems(), 25, 0xFFFFB8E8);
-        this.Bar(950, by + 64, 230, "金牌", p.Golds(), Levels.Count(), 0xFFFFD98A);
-        this.Bar(950, by + 100, 230, "成就", this.AchCount(), Ach.Count(), 0xFF8CE07A);
-        if (Art.Button(40, 650, 150, 46, "返回", false, true, 18)) { this.Go(STitle); return; }
-        G.TextR(1240, 672, "Q / E 切换群系 · ← → 选择 · Enter 进入", 0xB0FFFFFF, 14, false);
+        G.TextL(108, by + 30, Tr.T("menu.daily", "每日挑战"), 0xFFFFC56B, 20, true);
+        G.TextL(108, by + 62, Levels.Names()[dl], 0xFFFFF1D6, Tr.Fit(Levels.Names()[dl], 340, 17, 11), true);
+        G.TextL(108, by + 88, Daily.ModName(Daily.Mod(d)), 0xFFD0D8E8, Tr.Fit(Daily.ModName(Daily.Mod(d)), 340, 14, 10), false);
+        string db = p.dailyDay == d && p.dailyBest > 0 ? Tr.F("map.dailybest", "今日最佳 {0}", Clock(p.dailyBest / 1000.0)) : Tr.T("map.dailynone", "今天还没挑战");
+        string dbs = db + " · " + Tr.F("map.streak", "连续 {0} 天", Convert.ToString(p.dailyStreak));
+        G.TextL(108, by + 114, dbs, 0xFF9AB0D0, Tr.Fit(dbs, 340, 14, 10), false);
+        if (Art.Button(470, by + 44, 170, 50, Tr.T("map.dailystart", "开始挑战"), true, p.Cleared() >= 3, 18)) { this.StartLevel(dl, MDaily); return; }
+        G.TextL(690, by + 30, Tr.T("map.progress", "收集进度"), 0xFFFFC56B, 20, true);
+        this.Bar(690, by + 64, 240, Tr.T("word.stars", "星核"), p.Stars(), p.StarsMax(), 0xFFFFC23A);
+        this.Bar(690, by + 100, 240, Tr.T("word.mems", "回忆"), p.Mems(), 25, 0xFFFFB8E8);
+        this.Bar(950, by + 64, 230, Tr.T("word.golds", "金牌"), p.Golds(), Levels.Count(), 0xFFFFD98A);
+        this.Bar(950, by + 100, 230, Tr.T("menu.ach", "成就"), this.AchCount(), Ach.Count(), 0xFF8CE07A);
+        if (Art.Button(40, 650, 150, 46, Tr.T("menu.back", "返回"), false, true, 18)) { this.Go(STitle); return; }
+        G.TextR(1240, 672, Tr.T("map.keys", "Q / E 切换群系 · ← → 选择 · Enter 进入"), 0xB0FFFFFF, 14, false);
     }
     int AchCount() { int c = 0; for (int i = 0; i < Ach.Count(); i = i + 1) { if (this.prof.HasAch(i)) { c = c + 1; } } return c; }
     void Bar(double x, double y, double w, string label, int v, int max, int col) {
-        G.TextL(x, y, label, 0xFFB8C8E8, 14, false);
-        double bx = x + 44; double bw = w - 44 - 64;
+        double lw = Math.Max(44, Math.Min(90, G.Measure(label, 14) + 8));
+        G.TextL(x, y, label, 0xFFB8C8E8, Tr.Fit(label, lw - 6, 14, 10), false);
+        double bx = x + lw; double bw = w - lw - 64;
         G.RRect(bx, y - 6, bw, 12, 6, 0xFF2A2A3A);
         double k = max > 0 ? Math.Min(1.0, (double)v / max) : 0;
         if (k > 0) { G.RRect(bx, y - 6, Math.Max(12, bw * k), 12, 6, col); }
@@ -805,47 +861,49 @@ public class PfApp : IGuiHostLoop {
     void DrawSettings() {
         Art.Sky(2, this.time * 10, 0, this.time);
         Ui.Dim(0.45);
-        double w = 660; double h = 590; double x = 640 - w / 2; double y = 66;
+        double w = 880; double h = 590; double x = 640 - w / 2; double y = 66;
         Art.Panel(x, y, w, h);
-        G.TextC(640, y + 42, "设置", 0xFFFFF1D6, 32, true);
+        G.TextC(640, y + 42, Tr.T("menu.settings", "设置"), 0xFFFFF1D6, 32, true);
         Profile p = this.prof;
         double ry = y + 88;
-        int mv = this.Slider(x + 40, ry, "音乐音量", p.musicVol);
+        int mv = this.Slider(x + 40, ry, Tr.T("set.music", "音乐音量"), p.musicVol);
         if (mv != p.musicVol) { p.musicVol = mv; Snd.SetMusicVol(mv / 10.0); p.Save(); }
-        int sv = this.Slider(x + 40, ry + 52, "音效音量", p.sfxVol);
+        int sv = this.Slider(x + 40, ry + 52, Tr.T("set.sfx", "音效音量"), p.sfxVol);
         if (sv != p.sfxVol) { p.sfxVol = sv; Snd.sfxVol = sv / 10.0; Snd.Button(); p.Save(); }
-        if (this.Toggle(x + 40, ry + 104, "屏幕震动", p.shake)) { p.shake = !p.shake; p.Save(); }
-        if (this.Toggle(x + 40, ry + 150, "辅助模式（0.8 倍速 + 无限跃迁）", p.assist)) { p.assist = !p.assist; p.Save(); if (this.run != null) { this.run.p.infinite = p.assist; this.run.speed = p.assist ? 0.8 : 1.0; } }
-        G.TextL(x + 40, ry + 202, "全屏：用窗口标题栏的最大化按钮，画面会自动铺满", 0xFF9AB0D0, 14, false);
-        G.TextL(x + 40, ry + 242, "操作", 0xFFFFC56B, 18, true);
-        string[] ks = new string[] { "A D / ← →", "空格 / K / Z", "J / X / L", "空中 S / ↓", "W / ↑ + J", "R · Esc · M" };
-        string[] ds = new string[] { "移动", "跳（按住跳更高）", "跃迁：八方向瞬移，穿相位栅，斩敌回充", "下砸：晶簧弹更高、击碎裂岩", "向上跃迁", "重来 · 暂停 · 静音" };
+        if (this.Toggle(x + 40, ry + 104, Tr.T("set.shake", "屏幕震动"), p.shake)) { p.shake = !p.shake; p.Save(); }
+        if (this.Toggle(x + 40, ry + 150, Tr.T("set.assist", "辅助模式（0.8 倍速 + 无限跃迁）"), p.assist)) { p.assist = !p.assist; p.Save(); if (this.run != null) { this.run.p.infinite = p.assist; this.run.speed = p.assist ? 0.8 : 1.0; } }
+        if (this.Toggle(x + 40, ry + 196, Tr.T("set.fullscreen", "全屏（F11）"), KitWin.IsFull())) { KitWin.Toggle(); }
+        G.TextL(x + 40, ry + 256, Tr.T("set.controls", "操作"), 0xFFFFC56B, 18, true);
+        if (Art.Button(x + w - 250, ry + 240, 210, 34, "语言 · " + Tr.Name(Tr.Code()), false, true, 15)) { this.langBack = SSettings; this.Go(SLang); return; }
+        string[] ks = new string[] { "A D / ← →", Tr.T("key.spacekz", "空格 / K / Z"), "J / X / L", Tr.T("key.airs", "空中 S / ↓"), "W / ↑ + J", "R · Esc · M" };
+        string[] ds = new string[] { Tr.T("ctl.0", "移动"), Tr.T("ctl.1", "跳（按住跳更高）"), Tr.T("ctl.2", "跃迁：八方向瞬移，穿相位栅，斩敌回充"), Tr.T("ctl.3", "下砸：晶簧弹更高、击碎裂岩"), Tr.T("ctl.4", "向上跃迁"), Tr.T("ctl.5", "重来 · 暂停 · 静音") };
         for (int i = 0; i < ks.Length; i = i + 1) {
-            double yy = ry + 274 + i * 26;
-            G.TextL(x + 40, yy, ks[i], 0xFFFFFFFF, 15, true);
-            G.TextL(x + 190, yy, ds[i], 0xFFD0D8E8, 15, false);
+            double yy = ry + 286 + i * 25;
+            G.TextL(x + 40, yy, ks[i], 0xFFFFFFFF, Tr.Fit(ks[i], 180, 15, 10), true);
+            G.TextL(x + 230, yy, ds[i], 0xFFD0D8E8, Tr.Fit(ds[i], w - 270, 15, 11), false);
         }
         bool inGame = this.backScreen == SPlay;
-        if (Art.Button(x + 40, y + h - 70, 170, 48, "返回", true, true, 18)) { this.Back(); return; }
-        if (Art.Button(x + 230, y + h - 70, 170, 48, "重看教学", false, !inGame, 18)) { p.tutorialDone = false; p.Save(); this.StartLevel(0, MNormal); return; }
-        if (Art.Button(x + w - 210, y + h - 70, 170, 48, "重置存档", false, !inGame, 18)) { this.confirmReset = true; this.confirmStep = 0; }
+        if (Art.Button(x + 40, y + h - 70, 220, 48, Tr.T("menu.back", "返回"), true, true, 18)) { this.Back(); return; }
+        if (Art.Button(x + 280, y + h - 70, 260, 48, Tr.T("set.retut", "重看教学"), false, !inGame, 18)) { p.tutorialDone = false; p.Save(); this.StartLevel(0, MNormal); return; }
+        if (Art.Button(x + w - 280, y + h - 70, 240, 48, Tr.T("set.reset", "重置存档"), false, !inGame, 18)) { this.confirmReset = true; this.confirmStep = 0; }
         if (this.confirmReset) { this.DrawConfirm(); }
     }
     void DrawConfirm() {
         Ui.Dim(0.6);
         double w = 520; double h = 230; double x = 640 - w / 2; double y = 245;
         Art.Panel(x, y, w, h);
-        G.TextC(640, y + 46, this.confirmStep == 0 ? "确定要重置存档吗？" : "最后确认：真的全部清空？", 0xFFFFB0A0, 24, true);
-        G.TextC(640, y + 92, "通关记录、星核、回忆、成就和皮肤都会清空，无法恢复。", 0xFFD0D8E8, 15, false);
-        if (Art.Button(x + 40, y + h - 76, 180, 50, "取消", true, true, 18)) { this.confirmReset = false; return; }
-        if (Art.Button(x + w - 220, y + h - 76, 180, 50, this.confirmStep == 0 ? "继续" : "清空存档", false, true, 18)) {
+        string ct = this.confirmStep == 0 ? Tr.T("reset.q1", "确定要重置存档吗？") : Tr.T("reset.q2", "最后确认：真的全部清空？");
+        G.TextC(640, y + 46, ct, 0xFFFFB0A0, Tr.Fit(ct, w - 40, 24, 14), true);
+        PfText.WrapC(640, y + 84, w - 60, Tr.T("reset.body", "通关记录、星核、回忆、成就和皮肤都会清空，无法恢复。"), 0xFFD0D8E8, 15, 20);
+        if (Art.Button(x + 40, y + h - 76, 180, 50, Tr.T("reset.cancel", "取消"), true, true, 18)) { this.confirmReset = false; return; }
+        if (Art.Button(x + w - 220, y + h - 76, 180, 50, this.confirmStep == 0 ? Tr.T("reset.next", "继续") : Tr.T("reset.do", "清空存档"), false, true, 18)) {
             if (this.confirmStep == 0) { this.confirmStep = 1; }
-            else { this.prof.Reset(); Art.skin = 0; this.confirmReset = false; this.Toast("存档已重置"); }
+            else { this.prof.Reset(); Art.skin = 0; this.confirmReset = false; this.Toast(Tr.T("toast.reset", "存档已重置")); }
         }
     }
     int Slider(double x, double y, string label, int v) {
-        G.TextL(x, y + 14, label, 0xFFFFF1D6, 18, true);
-        double bx = x + 150; double bw = 360;
+        G.TextL(x, y + 14, label, 0xFFFFF1D6, Tr.Fit(label, 190, 18, 11), true);
+        double bx = x + 200; double bw = 520;
         G.RRect(bx, y + 8, bw, 12, 6, 0xFF2A2A3A);
         if (v > 0) { G.RRect(bx, y + 8, Math.Max(12, bw * v / 10.0), 12, 6, 0xFF6FB8E8); }
         G.Circle(bx + bw * v / 10.0, y + 14, 11, 0xFFFFF1D6);
@@ -860,11 +918,11 @@ public class PfApp : IGuiHostLoop {
         return v;
     }
     bool Toggle(double x, double y, string label, bool on) {
-        G.TextL(x, y + 14, label, 0xFFFFF1D6, 18, true);
-        double bx = x + 516;
+        G.TextL(x, y + 14, label, 0xFFFFF1D6, Tr.Fit(label, 700, 18, 11), true);
+        double bx = x + 736;
         G.RRect(bx, y, 64, 28, 14, on ? 0xFF2E9E6A : 0xFF3A3A4A);
         G.Circle(on ? bx + 50 : bx + 14, y + 14, 11, 0xFFFFFFFF);
-        if (Ui.Click(x, y - 4, 580, 36)) { Snd.Button(); return true; }
+        if (Ui.Click(x, y - 4, 800, 36)) { Snd.Button(); return true; }
         return false;
     }
 
@@ -872,7 +930,7 @@ public class PfApp : IGuiHostLoop {
     void DrawAch() {
         Art.Sky(4, this.time * 10, 0, this.time);
         Ui.Dim(0.4);
-        G.TextShadowC(640, 44, "成就 " + Convert.ToString(this.AchCount()) + " / " + Convert.ToString(Ach.Count()), 0xFFFFF1D6, 30, 0xA0000000, 3);
+        G.TextShadowC(640, 44, Tr.F("ach.title", "成就 {0} / {1}", Convert.ToString(this.AchCount()), Convert.ToString(Ach.Count())), 0xFFFFF1D6, 30, 0xA0000000, 3);
         string[] nm = Ach.Names(); string[] ds = Ach.Descs();
         for (int i = 0; i < Ach.Count(); i = i + 1) {
             int col = i % 2; int row = i / 2;
@@ -882,23 +940,24 @@ public class PfApp : IGuiHostLoop {
             if (on) { G.RStroke(x, y, 560, 38, 10, 0x90FFC56B, 1.2); }
             G.Circle(x + 22, y + 19, 14, on ? 0xFFFFC23A : 0xFF3A3A4A);
             if (on) { Art.Star(x + 22, y + 19, 9, 0, 0xFF5A3A10); } else { G.TextC(x + 22, y + 19, Convert.ToString(i + 1), 0xFF9A9AAA, 12, true); }
-            G.TextL(x + 46, y + 13, nm[i], on ? 0xFFFFE2A8 : 0xFFD0D0DA, 15, true);
-            G.TextL(x + 46, y + 29, ds[i], 0xFF9AA8C0, 12, false);
+            G.TextL(x + 46, y + 13, nm[i], on ? 0xFFFFE2A8 : 0xFFD0D0DA, Tr.Fit(nm[i], 364, 15, 10), true);
+            G.TextL(x + 46, y + 29, ds[i], 0xFF9AA8C0, Tr.Fit(ds[i], 364, 12, 8), false);
             int pr = Math.Min(Ach.Progress(i, this.prof), Ach.Target(i)); int tg = Ach.Target(i);
             double bw = 110;
             G.RRect(x + 420, y + 12, bw, 9, 4.5, 0xFF2A2A3A);
             if (pr > 0) { G.RRect(x + 420, y + 12, Math.Max(9, bw * pr / tg), 9, 4.5, on ? 0xFFFFC23A : 0xFF6FB8E8); }
             G.TextL(x + 420, y + 29, Convert.ToString(pr) + " / " + Convert.ToString(tg), 0xFFB0B8C8, 11, false);
         }
-        if (Art.Button(40, 666, 140, 42, "返回", false, true, 17)) { this.Back(); }
+        if (Art.Button(40, 666, 140, 42, Tr.T("menu.back", "返回"), false, true, 17)) { this.Back(); }
     }
 
     // ---------------- 皮肤 ----------------
     void DrawSkins() {
         Art.Sky(0, this.time * 15, 0, this.time);
         Ui.Dim(0.35);
-        G.TextShadowC(640, 60, "皮肤", 0xFFFFF1D6, 36, 0xA0000000, 3);
-        G.TextC(640, 102, "收集星核与回忆解锁新配色 · 当前星核 " + Convert.ToString(this.prof.Stars()) + " · 回忆 " + Convert.ToString(this.prof.Mems()), 0xFFB8C8E8, 16, false);
+        G.TextShadowC(640, 60, Tr.T("menu.skins", "皮肤"), 0xFFFFF1D6, 36, 0xA0000000, 3);
+        string sks = Tr.F("skins.sub", "收集星核与回忆解锁新配色 · 当前星核 {0} · 回忆 {1}", Convert.ToString(this.prof.Stars()), Convert.ToString(this.prof.Mems()));
+        G.TextC(640, 102, sks, 0xFFB8C8E8, Tr.Fit(sks, 1100, 16, 11), false);
         string[] nm = Art.SkinNames(); int[] need = Art.SkinNeed();
         int keep = this.prof.skin;
         for (int k = 0; k < 6; k = k + 1) {
@@ -916,13 +975,16 @@ public class PfApp : IGuiHostLoop {
                 Art.Hero(40, 60, true, 1, 1, this.time * 4, true, this.time, 1, false);
                 G.PopBox();
             }
-            G.TextC(x + cw / 2, y + 214, nm[k], open ? 0xFFFFF1D6 : 0xFF8A8A9A, 22, true);
-            string req = k == 0 ? "初始" : (k == 5 ? "回忆 " + Convert.ToString(need[k]) : "星核 " + Convert.ToString(need[k]));
-            G.TextC(x + cw / 2, y + 248, open ? (on ? "使用中" : "点击换上") : "需要 " + req, open ? (on ? 0xFFFFC56B : 0xFF8CE07A) : 0xFFC08080, 15, true);
+            G.TextC(x + cw / 2, y + 214, nm[k], open ? 0xFFFFF1D6 : 0xFF8A8A9A, Tr.Fit(nm[k], cw - 16, 22, 12), true);
+            string req = k == 5 ? Tr.F("skins.needmem", "需要回忆 {0}", Convert.ToString(need[k])) : Tr.F("skins.needstar", "需要星核 {0}", Convert.ToString(need[k]));
+            string stt = open ? (on ? Tr.T("skins.using", "使用中") : Tr.T("skins.equip", "点击换上")) : req;
+            int sc0 = open ? (on ? 0xFFFFC56B : 0xFF8CE07A) : 0xFFC08080;
+            if (G.Measure(stt, 14) <= cw - 16) { G.TextC(x + cw / 2, y + 248, stt, sc0, 15, true); }
+            else { PfText.WrapC(x + cw / 2, y + 236, cw - 16, stt, sc0, 13, 18); }
             if (open && !on && Ui.Click(x, y, cw, 300)) { this.prof.skin = k; this.prof.skinUses = this.prof.skinUses + (k > 0 ? 1 : 0); keep = k; Snd.Button(); this.prof.Save(); this.CheckAch(); }
         }
         Art.skin = keep;
-        if (Art.Button(40, 650, 150, 46, "返回", false, true, 18)) { this.Back(); }
+        if (Art.Button(40, 650, 150, 46, Tr.T("menu.back", "返回"), false, true, 18)) { this.Back(); }
     }
 
     static string RankName(int r) { string[] t = new string[] { "S", "A", "B", "C" }; return t[Math.Max(0, Math.Min(3, r))]; }
@@ -936,16 +998,16 @@ public class PfApp : IGuiHostLoop {
         double slide = Ease.OutBack(Math.Min(1, this.resT * 2.5));
         y = y + (1 - slide) * 80;
         Art.Panel(x, y, w, h);
-        string title = this.resFail ? "挑战失败" : (this.mode == MSpeed ? "速通完成！" : (r.boss != null ? "首领击破！" : "抵达跃迁门！"));
-        if (!this.resFail && this.levelIdx == 29 && this.mode == MNormal) { title = "星海尽头 · 全部通关！"; }
-        G.TextShadowC(640, y + 44, title, this.resFail ? 0xFFFFB0A0 : 0xFFFFF1D6, 32, 0xA0000000, 2);
-        string sub = this.mode == MDaily ? "每日挑战 · " + Daily.ModName(this.dailyMod) : r.lv.name;
-        G.TextC(640, y + 80, sub, 0xFF9AB0D0, 16, false);
+        string title = this.resFail ? Tr.T("res.fail", "挑战失败") : (this.mode == MSpeed ? Tr.T("res.speed", "速通完成！") : (r.boss != null ? Tr.T("res.boss", "首领击破！") : Tr.T("res.goal", "抵达跃迁门！")));
+        if (!this.resFail && this.levelIdx == 29 && this.mode == MNormal) { title = Tr.T("res.end", "星海尽头 · 全部通关！"); }
+        G.TextShadowC(640, y + 44, title, this.resFail ? 0xFFFFB0A0 : 0xFFFFF1D6, Tr.Fit(title, w - 60, 32, 18), 0xA0000000, 2);
+        string sub = this.mode == MDaily ? Tr.F("toast.daily", "每日挑战 · {0}", Daily.ModName(this.dailyMod)) : r.lv.name;
+        G.TextC(640, y + 80, sub, 0xFF9AB0D0, Tr.Fit(sub, w - 60, 16, 11), false);
         if (this.mode == MSpeed) {
-            G.TextC(640, y + 180, "总用时 " + Clock(this.srTotal), 0xFFFFFFFF, 44, true);
-            G.TextC(640, y + 240, "最佳 " + Clock(this.prof.speedBest / 1000.0), 0xFFFFD98A, 22, true);
+            G.TextC(640, y + 180, Tr.F("res.total", "总用时 {0}", Clock(this.srTotal)), 0xFFFFFFFF, 44, true);
+            G.TextC(640, y + 240, Tr.F("map.best", "最佳 {0}", Clock(this.prof.speedBest / 1000.0)), 0xFFFFD98A, 22, true);
         } else if (!this.resFail) {
-            string[] keys = new string[] { "用时", "晶片", "星核", "回忆", "最高连锁", "失误", "得分" };
+            string[] keys = new string[] { Tr.T("res.time", "用时"), Tr.T("word.shards", "晶片"), Tr.T("word.stars", "星核"), Tr.T("word.mems", "回忆"), Tr.T("res.chain", "最高连锁"), Tr.T("res.deaths", "失误"), Tr.T("res.score", "得分") };
             string[] vals = new string[] {
                 Clock(r.time),
                 Convert.ToString(r.shards) + " / " + Convert.ToString(r.lv.shardTotal),
@@ -958,13 +1020,14 @@ public class PfApp : IGuiHostLoop {
                 double a = Math.Min(1, appear * 5);
                 double ry = y + 120 + i * 40;
                 G.Rect(x + 40, ry + 18, 390, 1, G.A(0x406FB8E8, a));
-                G.TextL(x + 50, ry, keys[i], G.A(0xFFB8C8E8, a), 17, false);
+                G.TextL(x + 50, ry, keys[i], G.A(0xFFB8C8E8, a), Tr.Fit(keys[i], i == 0 ? 56 : 200, 17, 10), false);
                 int vc = i == 6 ? 0xFFFFD34D : 0xFFFFFFFF;
                 if (i == 0 && r.time <= r.lv.parTime) { vc = 0xFFFFD98A; }
                 G.TextR(x + 425, ry, vals[i], G.A(vc, a), 18, true);
                 if (i == 0) {
-                    G.TextL(x + 110, ry, "金牌 " + Clock(r.lv.parTime), G.A(0xFF7F90B0, a), 13, false);
-                    if (this.resNewBest && a >= 1) { G.RRect(x + 222, ry - 11, 60, 22, 11, 0xFFFF9F4A); G.TextC(x + 252, ry, "新纪录", 0xFFFFFFFF, 12, true); }
+                    string gpar = Tr.F("hud.gold", "金牌 {0}", Clock(r.lv.parTime));
+                    G.TextL(x + 110, ry, gpar, G.A(0xFF7F90B0, a), Tr.Fit(gpar, 108, 13, 9), false);
+                    if (this.resNewBest && a >= 1) { string nr = Tr.T("res.newbest", "新纪录"); double nw = Math.Max(60, G.Measure(nr, Tr.Fit(nr, 90, 12, 9)) + 14); G.RRect(x + 222, ry - 11, nw, 22, 11, 0xFFFF9F4A); G.TextC(x + 222 + nw / 2, ry, nr, 0xFFFFFFFF, Tr.Fit(nr, 90, 12, 9), true); }
                 }
             }
             double st = this.resT - 1.6;
@@ -979,30 +1042,32 @@ public class PfApp : IGuiHostLoop {
                     G.TextC(85, 82, RankName(this.resRank), RankCol(this.resRank), 76, true);
                     G.PopBox();
                 }
-                G.TextC(cx, cy + 92, "评级", 0xFF9AB0D0, 14, false);
+                G.TextC(cx, cy + 92, Tr.T("res.rank", "评级"), 0xFF9AB0D0, 14, false);
                 if (st > 0.4 && this.resMedal <= 2) {
                     Art2.Medal(cx, cy + 156, 18, this.resMedal);
-                    string[] mn = new string[] { "金牌", "银牌", "铜牌" };
-                    G.TextC(cx, cy + 192, mn[this.resMedal] + (this.resNewMedal ? " · 新！" : ""), 0xFFFFE2A8, 15, true);
+                    string[] mn = new string[] { Tr.T("word.golds", "金牌"), Tr.T("word.silver", "银牌"), Tr.T("word.bronze", "铜牌") };
+                    string mtx = this.resNewMedal ? Tr.F("res.newmedal", "{0} · 新！", mn[this.resMedal]) : mn[this.resMedal];
+                    G.TextC(cx, cy + 192, mtx, 0xFFFFE2A8, Tr.Fit(mtx, 200, 15, 10), true);
                 }
             }
         } else {
-            G.TextC(640, y + 200, "一命模式下失误了", 0xFFFFFFFF, 26, true);
-            G.TextC(640, y + 240, "失误原因：" + (this.dieTip == null ? "" : this.dieTip), 0xFFFFC0B0, 18, false);
+            G.TextC(640, y + 200, Tr.T("res.onelife", "一命模式下失误了"), 0xFFFFFFFF, 26, true);
+            PfText.WrapC(640, y + 232, w - 80, Tr.F("res.why", "失误原因：{0}", this.dieTip == null ? "" : this.dieTip), 0xFFFFC0B0, 18, 24);
         }
         if (this.resHint != null && this.resT > 1.0) {
             G.RRect(x + 40, y + h - 138, w - 80, 42, 12, 0x60000000);
-            G.TextC(640, y + h - 117, "下一个目标：" + this.resHint, 0xFFFFC56B, 16, true);
+            string nh = Tr.F("res.next", "下一个目标：{0}", this.resHint);
+            G.TextC(640, y + h - 117, nh, 0xFFFFC56B, Tr.Fit(nh, w - 100, 16, 10), true);
         }
         if (this.resT > 1.0) {
             bool last = this.mode != MNormal || this.levelIdx + 1 >= Levels.Main || this.levelIdx >= Levels.Main;
-            if (Art.Button(x + 40, y + h - 76, 190, 52, "重试", false, this.mode != MSpeed, 19)) { this.StartLevel(this.levelIdx, this.mode == MSpeed ? MNormal : this.mode); return; }
-            if (Art.Button(x + 250, y + h - 76, 190, 52, "地图", false, true, 19)) { this.Go(SMap); return; }
-            if (Art.Button(x + w - 230, y + h - 76, 190, 52, last ? "返回地图" : "下一关", true, true, 20)) { this.ResultNext(); return; }
+            if (Art.Button(x + 40, y + h - 76, 190, 52, Tr.T("res.retry", "重试"), false, this.mode != MSpeed, 19)) { this.StartLevel(this.levelIdx, this.mode == MSpeed ? MNormal : this.mode); return; }
+            if (Art.Button(x + 250, y + h - 76, 190, 52, Tr.T("res.map", "地图"), false, true, 19)) { this.Go(SMap); return; }
+            if (Art.Button(x + w - 230, y + h - 76, 190, 52, last ? Tr.T("menu.backmap", "返回地图") : Tr.T("res.nextlv", "下一关"), true, true, 20)) { this.ResultNext(); return; }
         }
     }
 
-    public void Stop(GuiHost h) { if (this.tour == null) { this.prof.Save(); } }
+    public void Stop(Game.Foundation.Gui.GuiHost h) { if (this.tour == null) { this.prof.Save(); } }
 
     // ---------------- 巡演截图 ----------------
     void Shot(string n) {
@@ -1020,34 +1085,35 @@ public class PfApp : IGuiHostLoop {
         this.camX = this.CamTargetX(); this.camY = this.CamTargetY();
         this.toastT = 0;
     }
-    void Tour(GuiHost h, double dt) {
+    void Tour(Game.Foundation.Gui.GuiHost h, double dt) {
         this.tin.ClearEdges();
         this.tourWait = this.tourWait - dt;
         if (this.tourWait > 0) { return; }
         int s = this.tourStep;
         this.tourStep = this.tourStep + 1;
         PInput t = this.tin;
-        if (s == 0) { this.tourWait = 1.0; }
-        else if (s == 1) { this.Shot("pf-01-title"); this.Go(SMap); this.mapTab = 1; this.mapSel = 2; this.tourWait = 0.6; }
-        else if (s == 2) { this.Shot("pf-02-map"); this.prof.tutorialDone = false; this.StartLevel(0, MNormal); this.tourWait = 0.8; }
-        else if (s == 3) { this.Shot("pf-03-tutorial"); this.prof.tutorialDone = true; this.StartLevel(2, MNormal); this.Place(18, 12); this.tourWait = 0.5; }
-        else if (s == 4) { this.Shot("pf-04-platforms"); t.right = false; this.StartLevel(7, MNormal); this.Place(15, 14); t.right = true; this.tourWait = 0.12; }
-        else if (s == 5) { t.jumpPressed = true; t.jumpHeld = true; this.tourWait = 0.25; }
-        else if (s == 6) { t.blinkPressed = true; this.tourWait = 0.12; }
-        else if (s == 7) { t.blinkPressed = true; this.tourWait = 0.11; }
-        else if (s == 8) { this.Shot("pf-05-chain"); t.right = false; t.jumpHeld = false; this.StartLevel(8, MNormal); this.Place(16, 14); this.run.lv.sw = 1; this.tourWait = 0.4; }
-        else if (s == 9) { this.Shot("pf-06-switch"); this.StartLevel(13, MNormal); this.Place(5, 14); this.run.lv.gateT = 4.2; this.tourWait = 0.4; }
-        else if (s == 10) { this.Shot("pf-07-gate"); this.StartLevel(18, MNormal); this.Place(20, 13); this.run.p.Flip(this.run.lv); t.right = true; this.tourWait = 0.7; }
-        else if (s == 11) { this.Shot("pf-08-flip"); t.right = false; this.StartLevel(24, MNormal); this.Place(14, 14); t.right = true; this.run.wallDelay = 0; this.run.wallX = this.run.p.x - 300; this.tourWait = 0.6; }
-        else if (s == 12) { this.Shot("pf-09-chase"); t.right = false; this.StartLevel(5, MNormal); this.Place(8, 14); this.tourWait = 2.6; }
-        else if (s == 13) { this.Shot("pf-10-boss1"); this.StartLevel(17, MNormal); this.Place(8, 14); this.tourWait = 4.4; }
-        else if (s == 14) { this.Shot("pf-11-boss3"); this.StartLevel(29, MNormal); this.Place(10, 14); this.tourWait = 3.0; }
-        else if (s == 15) { this.Shot("pf-12-boss5"); this.StartLevel(23, MNormal); this.Place(10, 14); this.tourWait = 3.6; }
-        else if (s == 16) { this.Shot("pf-13-boss4"); this.paused = true; this.tourWait = 0.4; }
-        else if (s == 17) { this.Shot("pf-14-pause"); this.paused = false; this.backScreen = STitle; this.Go(SSettings); this.tourWait = 0.5; }
-        else if (s == 18) { this.Shot("pf-15-settings"); this.Go(SAch); this.achQ.Add(5); this.achT = 0.6; this.tourWait = 0.5; }
-        else if (s == 19) { this.Shot("pf-16-achievements"); this.achQ.Clear(); this.Go(SSkins); this.tourWait = 0.5; }
-        else if (s == 20) {
+        if (s == 0) { this.screen = SLang; this.screenT = 1; this.tourWait = 0.5; }
+        else if (s == 1) { this.Shot("pf-00-lang"); this.Go(STitle); this.tourWait = 1.0; }
+        else if (s == 2) { this.Shot("pf-01-title"); this.Go(SMap); this.mapTab = 1; this.mapSel = 2; this.tourWait = 0.6; }
+        else if (s == 3) { this.Shot("pf-02-map"); this.prof.tutorialDone = false; this.StartLevel(0, MNormal); this.tourWait = 0.8; }
+        else if (s == 4) { this.Shot("pf-03-tutorial"); this.prof.tutorialDone = true; this.StartLevel(2, MNormal); this.Place(18, 12); this.tourWait = 0.5; }
+        else if (s == 5) { this.Shot("pf-04-platforms"); t.right = false; this.StartLevel(7, MNormal); this.Place(15, 14); t.right = true; this.tourWait = 0.12; }
+        else if (s == 6) { t.jumpPressed = true; t.jumpHeld = true; this.tourWait = 0.25; }
+        else if (s == 7) { t.blinkPressed = true; this.tourWait = 0.12; }
+        else if (s == 8) { t.blinkPressed = true; this.tourWait = 0.11; }
+        else if (s == 9) { this.Shot("pf-05-chain"); t.right = false; t.jumpHeld = false; this.StartLevel(8, MNormal); this.Place(16, 14); this.run.lv.sw = 1; this.tourWait = 0.4; }
+        else if (s == 10) { this.Shot("pf-06-switch"); this.StartLevel(13, MNormal); this.Place(5, 14); this.run.lv.gateT = 4.2; this.tourWait = 0.4; }
+        else if (s == 11) { this.Shot("pf-07-gate"); this.StartLevel(18, MNormal); this.Place(20, 13); this.run.p.Flip(this.run.lv); t.right = true; this.tourWait = 0.7; }
+        else if (s == 12) { this.Shot("pf-08-flip"); t.right = false; this.StartLevel(24, MNormal); this.Place(14, 14); t.right = true; this.run.wallDelay = 0; this.run.wallX = this.run.p.x - 300; this.tourWait = 0.6; }
+        else if (s == 13) { this.Shot("pf-09-chase"); t.right = false; this.StartLevel(5, MNormal); this.Place(8, 14); this.tourWait = 2.6; }
+        else if (s == 14) { this.Shot("pf-10-boss1"); this.StartLevel(17, MNormal); this.Place(8, 14); this.tourWait = 4.4; }
+        else if (s == 15) { this.Shot("pf-11-boss3"); this.StartLevel(29, MNormal); this.Place(10, 14); this.tourWait = 3.0; }
+        else if (s == 16) { this.Shot("pf-12-boss5"); this.StartLevel(23, MNormal); this.Place(10, 14); this.tourWait = 3.6; }
+        else if (s == 17) { this.Shot("pf-13-boss4"); this.paused = true; this.tourWait = 0.4; }
+        else if (s == 18) { this.Shot("pf-14-pause"); this.paused = false; this.backScreen = STitle; this.Go(SSettings); this.tourWait = 0.5; }
+        else if (s == 19) { this.Shot("pf-15-settings"); this.Go(SAch); this.achQ.Add(5); this.achT = 0.6; this.tourWait = 0.5; }
+        else if (s == 20) { this.Shot("pf-16-achievements"); this.achQ.Clear(); this.Go(SSkins); this.tourWait = 0.5; }
+        else if (s == 21) {
             this.Shot("pf-17-skins");
             this.StartLevel(9, MNormal);
             this.run.time = 31.7; this.run.shards = 5; this.run.stars = 2; this.run.mems = 1; this.run.deaths = 1; this.run.bestChain = 3; this.run.kills = 5;
@@ -1055,8 +1121,8 @@ public class PfApp : IGuiHostLoop {
             for (int i = 0; i < this.run.lv.pickups.Count; i = i + 1) { if (this.run.lv.pickups[i].kind == 2) { this.run.lv.pickups[i].got = true; } }
             this.FinishLevel(); this.achQ.Clear(); this.tourWait = 2.6;
         }
-        else if (s == 21) { this.Shot("pf-18-result"); this.StartLevel(Daily.LevelOf(Daily.Today()), MDaily); this.dailyMod = 1; this.Place(6, 14); this.tourWait = 0.6; }
-        else if (s == 22) { this.Shot("pf-19-daily"); this.stopped = true; }
+        else if (s == 22) { this.Shot("pf-18-result"); this.StartLevel(Daily.LevelOf(Daily.Today()), MDaily); this.dailyMod = 1; this.Place(6, 14); this.tourWait = 0.6; }
+        else if (s == 23) { this.Shot("pf-19-daily"); this.stopped = true; }
     }
 }
 
@@ -1100,7 +1166,18 @@ public class PfMain {
             while (!app.stopped && guard < 200000) { app.Step(null, 1.0 / 60.0); guard = guard + 1; }
             return;
         }
-        GuiHost host = new GuiHost("跃迁山谷", 1280, 720, 16);
+        PfApp.InitLang();
+        Game.Foundation.Gui.GuiHost host = new Game.Foundation.Gui.GuiHost(Tr.T("game.title", "跃迁山谷"), 1280, 720, 16);
         host.Run(new PfApp());
+    }
+}
+
+// 居中多行文字（按语言断行）
+public class PfText {
+    public static double WrapC(double cx, double y, double maxW, string s, int col, double size, double lineH) {
+        List<string> ls = Tr.Wrap(s, maxW, size);
+        double yy = y;
+        for (int i = 0; i < ls.Count; i = i + 1) { G.TextC(cx, yy + size * 0.62, ls[i], col, size, false); yy = yy + lineH; }
+        return yy;
     }
 }

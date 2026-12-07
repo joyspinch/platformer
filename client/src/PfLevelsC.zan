@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Kit;
 
 namespace Pf;
 
@@ -84,9 +85,9 @@ public class LvC {
             "########################" });
         c.Add(FGoal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(8, 14, "碰重力球：天地倒转，在天花板上走"));
-        s.Add(Level.S(37, 14, "倒着走时，天花板的缺口就是深渊"));
-        return Level.Build("倒悬车间", "重力翻转", 3, 45, c, s);
+        s.Add(Level.S(8, 14, Tr.T("sign.25", "碰重力球：天地倒转，在天花板上走")));
+        s.Add(Level.S(31, 14, Tr.T("sign.26", "倒着走时，天花板的缺口就是深渊")));
+        return Level.Build(Tr.T("lv.18.name", "倒悬车间"), Tr.T("lv.18.sub", "重力翻转"), 3, 45, c, s);
     }
 
     // ---------- 锈炉 2：熔流管道（翻转 + 熔岩 + 锈蛛） ----------
@@ -172,8 +173,8 @@ public class LvC {
             "########################" });
         c.Add(FGoal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "锈蛛倒挂在顶上 · 从下面过要快"));
-        return Level.Build("熔流管道", "熔岩与锈蛛", 3, 50, c, s);
+        s.Add(Level.S(4, 14, Tr.T("sign.27", "锈蛛倒挂在顶上 · 从下面过要快")));
+        return Level.Build(Tr.T("lv.19.name", "熔流管道"), Tr.T("lv.19.sub", "熔岩与锈蛛"), 3, 50, c, s);
     }
 
     // ---------- 锈炉 3：齿轮升降（翻转 + 平台） ----------
@@ -240,8 +241,8 @@ public class LvC {
             "##########################" });
         c.Add(FGoal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "倒过来时，平台的底面也能站"));
-        Level lv = Level.Build("齿轮升降", "翻转与平台", 3, 55, c, s);
+        s.Add(Level.S(4, 14, Tr.T("sign.28", "倒过来时，平台的底面也能站")));
+        Level lv = Level.Build(Tr.T("lv.20.name", "齿轮升降"), Tr.T("lv.20.sub", "翻转与平台"), 3, 55, c, s);
         lv.PlatM(1, 3, 6, 0, 4.0, 0);
         lv.PlatM(2, 3, 6, 0, 4.0, Math.PI);
         lv.PlatM(3, 3, 12, 0, 4.0, 0);
@@ -312,8 +313,8 @@ public class LvC {
             "##########################" });
         c.Add(FGoal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(8, 14, "开关一换，地板就会变成虚影"));
-        return Level.Build("双色炉心", "翻转与开关", 3, 55, c, s);
+        s.Add(Level.S(8, 14, Tr.T("sign.29", "开关一换，地板就会变成虚影")));
+        return Level.Build(Tr.T("lv.21.name", "双色炉心"), Tr.T("lv.21.sub", "翻转与开关"), 3, 55, c, s);
     }
 
     // ---------- 锈炉 5：锈炉试炼 ----------
@@ -380,8 +381,8 @@ public class LvC {
             "##########################" });
         c.Add(FGoal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "炉心就在前方"));
-        Level lv = Level.Build("锈炉试炼", "综合", 3, 60, c, s);
+        s.Add(Level.S(4, 14, Tr.T("sign.30", "炉心就在前方")));
+        Level lv = Level.Build(Tr.T("lv.22.name", "锈炉试炼"), Tr.T("lv.22.sub", "综合"), 3, 60, c, s);
         lv.PlatM(1, 3, 14, 0, 4.4, 0);
         return lv;
     }
@@ -435,8 +436,8 @@ public class LvC {
             "###...............########" });
         c.Add(Lib.Goal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "虚空之潮从身后涌来 · 别停！"));
-        return Level.Build("潮起", "追逐", 4, 40, c, s).Chase(185);
+        s.Add(Level.S(4, 14, Tr.T("sign.31", "虚空之潮从身后涌来 · 别停！")));
+        return Level.Build(Tr.T("lv.24.name", "潮起"), Tr.T("lv.24.sub", "追逐"), 4, 40, c, s).Chase(185);
     }
 
     // ---------- 虚空 2：星桥奔逃（追逐 + 连锁） ----------
@@ -482,8 +483,8 @@ public class LvC {
             "##........................##" });
         c.Add(Lib.Goal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "斩过浮灯，潮水不会等你"));
-        return Level.Build("星桥奔逃", "追逐与连锁", 4, 42, c, s).Chase(195);
+        s.Add(Level.S(4, 14, Tr.T("sign.32", "斩过浮灯，潮水不会等你")));
+        return Level.Build(Tr.T("lv.25.name", "星桥奔逃"), Tr.T("lv.25.sub", "追逐与连锁"), 4, 42, c, s).Chase(195);
     }
 
     // ---------- 虚空 3：虚空回廊（无追逐的解谜：翻转 + 门 + 相位） ----------
@@ -550,8 +551,8 @@ public class LvC {
             "###....................###" });
         c.Add(FGoal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "这里潮水暂歇 · 慢慢想"));
-        return Level.Build("虚空回廊", "翻转、门与开关", 4, 60, c, s);
+        s.Add(Level.S(4, 14, Tr.T("sign.33", "这里潮水暂歇 · 慢慢想")));
+        return Level.Build(Tr.T("lv.26.name", "虚空回廊"), Tr.T("lv.26.sub", "翻转、门与开关"), 4, 60, c, s);
     }
 
     // ---------- 虚空 4：倒影之潮（追逐 + 翻转） ----------
@@ -618,8 +619,8 @@ public class LvC {
             "###...................####" });
         c.Add(FGoal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "倒影之中，潮水也在追"));
-        return Level.Build("倒影之潮", "追逐与翻转", 4, 45, c, s).Chase(180);
+        s.Add(Level.S(4, 14, Tr.T("sign.34", "倒影之中，潮水也在追")));
+        return Level.Build(Tr.T("lv.27.name", "倒影之潮"), Tr.T("lv.27.sub", "追逐与翻转"), 4, 45, c, s).Chase(180);
     }
 
     // ---------- 虚空 5：终焉星门（追逐综合） ----------
@@ -666,7 +667,7 @@ public class LvC {
             "############################" });
         c.Add(Lib.Goal());
         List<Sign> s = new List<Sign>();
-        s.Add(Level.S(4, 14, "星门之后，是它"));
-        return Level.Build("终焉星门", "综合追逐", 4, 50, c, s).Chase(200);
+        s.Add(Level.S(4, 14, Tr.T("sign.35", "星门之后，是它")));
+        return Level.Build(Tr.T("lv.28.name", "终焉星门"), Tr.T("lv.28.sub", "综合追逐"), 4, 50, c, s).Chase(200);
     }
 }

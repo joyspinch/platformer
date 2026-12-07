@@ -38,7 +38,7 @@
 
 首次进入第一关有 5 步新手教学（移动 → 跳 → 跃迁 → 下砸 → 去终点），每步高亮按键并有箭头指向角色；可在设置里重看。
 
-辅助模式：0.8 倍速 + 无限跃迁。全屏：宿主没有提供切换接口，用窗口标题栏最大化，画面自动铺满。
+辅助模式：0.8 倍速 + 无限跃迁。全屏：设置页开关或 F11。
 
 ## 操作
 
@@ -51,6 +51,24 @@
 | `R` 重来 · `Esc` 暂停 · `M` 静音 | |
 
 macOS 上 Shift 不会作为按键事件送到游戏，所以不绑 Shift。
+
+## 语言
+
+支持 16 种语言：简体中文（源语言）、繁體中文、English、日本語、한국어、Русский、Español、Português (BR)、Deutsch、Français、Italiano、Polski、Türkçe、Tiếng Việt、ไทย、Bahasa Indonesia。
+
+- 首次启动先显示语言选择页（预选系统语言）；设置页「语言 · …」按钮随时切换，立即生效。
+- 所有面向玩家的文字都走 `Tr.T` / `Tr.F`（含关卡名、提示牌、首领、成就、死因、每日规则、皮肤名）。译文在 `lang/<code>.json`，术语统一表在 `lang/GLOSSARY.md` 与 `lang/glossary/<code>.md`。
+- 排版：按钮与标签用 `Tr.Fit` 自动缩字号；提示牌、提示框、确认框按语言断行（拉丁语按词，中日韩泰按字）。
+- 全屏：设置页开关或 F11（`KitWin`），状态会记住。
+
+```bash
+python3 ../tools/lang.py extract client/src      # 更新翻译底本 lang/zh-Hans.json
+python3 ../tools/lang.py check client/src        # 各语言缺失 / 多余 / 占位符检查
+python3 ../common/platform/tools/loc.py check lang --base zh-Hans --langs all
+KIT_MUTE=1 KIT_LANG=en PF_TOUR=$PWD/shots/i18n/en ./build/mac/platformer   # 指定语言跑巡演
+```
+
+`build.sh` 在编译前自动运行 `lang.py gen` 生成 `client/src/LangData.zan`。
 
 ## 构建与自测
 
@@ -106,7 +124,7 @@ KIT_MUTE=1 PF_TOUR=$PWD/shots ./build/mac/platformer && python3 ../tools/mac/zpx
 - 没有人工试玩过：手感参数、金牌时间、首领难度都只经过求解器和机器人验证，需要真人校准。
 - 求解器忽略敌人，只把敌人出生点当作斩杀回充点；限时门把剩余时间按 0.75 秒分桶，平台相位按 1/8 周期分桶，属于近似。
 - 每日挑战按 UTC 日期换题；"夜行"只是视野遮罩。
-- 没有手柄、没有改键、只有中文；宿主不支持游戏内全屏切换。
+- 没有手柄、没有改键。
 - 速通模式中途退出不保存分段。
 
 ## 授权现状

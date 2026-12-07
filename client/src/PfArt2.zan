@@ -145,7 +145,7 @@ public class Art2 {
             double cx; double cy; double hw; double hh; bs.HitBox(out cx, out cy, out hw, out hh);
             double bob = Math.Sin(time * 6) * 4;
             Art.Tri(cx - 9, cy - hh - 30 + bob, cx + 9, cy - hh - 30 + bob, cx, cy - hh - 16 + bob, 0xFFFFE27A);
-            G.TextC(cx, cy - hh - 44 + bob, "破绽！", 0xFFFFE27A, 16, true);
+            G.TextC(cx, cy - hh - 44 + bob, Tr.T("boss.open", "破绽！"), 0xFFFFE27A, 16, true);
         }
     }
 
