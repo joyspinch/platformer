@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Gui;
-using Game.Foundation.Gui;
+using Zan.Gui;
+using Zan.Game.Foundation.Gui;
 using Kit;
 using Pf;
 
@@ -32,7 +32,7 @@ public class PfApp : IGuiHostLoop {
     int tutStep; double tutT; bool tutOn; double tutX0;
     string tour; int tourStep; double tourWait; PInput tin;
 
-    public void Start(Game.Foundation.Gui.GuiHost h) { this.Init(); KitWin.Init(h, "zan-platformer"); }
+    public void Start(Zan.Game.Foundation.Gui.GuiHost h) { this.Init(); KitWin.Init(h, "zan-platformer"); }
     static bool langReady;
     public static void InitLang() {
         if (PfApp.langReady) { return; }
@@ -177,7 +177,7 @@ public class PfApp : IGuiHostLoop {
     static bool IsBlink(int c) { return c == 74 || c == 88 || c == 76; }
     static bool IsDown(int c) { return c == 40 || c == 83; }
 
-    public void Event(Game.Foundation.Gui.GuiHost h, int kind, int code) {
+    public void Event(Zan.Game.Foundation.Gui.GuiHost h, int kind, int code) {
         if (KitWin.Key(kind, code)) { return; }
         if (kind == 2 && code == 0) { this.clicked = true; this.mouseDown = true; }
         if (kind == 3 && code == 0) { this.mouseDown = false; }
@@ -228,9 +228,9 @@ public class PfApp : IGuiHostLoop {
     void ToggleMute() { Snd.SetMuted(!Snd.muted); this.Toast(Snd.muted ? Tr.T("toast.muted", "已静音（M 恢复）") : Tr.T("toast.unmuted", "声音已开启")); }
     void Toast(string s) { this.toast = s; this.toastT = 2.4; }
 
-    public void FixedUpdate(Game.Foundation.Gui.GuiHost h, int dt) { }
+    public void FixedUpdate(Zan.Game.Foundation.Gui.GuiHost h, int dt) { }
 
-    public void Update(Game.Foundation.Gui.GuiHost h, int dms) {
+    public void Update(Zan.Game.Foundation.Gui.GuiHost h, int dms) {
         double dt = Math.Min(0.05, Math.Max(0.001, dms / 1000.0));
         this.mx = G.MouseX(h.MouseX()); this.my = G.MouseY(h.MouseY());
         KitWin.Update();
@@ -238,7 +238,7 @@ public class PfApp : IGuiHostLoop {
         if (this.stopped) { h.RequestStop(); }
     }
 
-    public void Step(Game.Foundation.Gui.GuiHost h, double dt) {
+    public void Step(Zan.Game.Foundation.Gui.GuiHost h, double dt) {
         this.time = this.time + dt; this.screenT = this.screenT + dt;
         if (this.toastT > 0) { this.toastT = this.toastT - dt; }
         if (this.dieTipT > 0) { this.dieTipT = this.dieTipT - dt; }
@@ -374,7 +374,7 @@ public class PfApp : IGuiHostLoop {
     double SY(double wy) { return wy - this.camY; }
 
     // ---------------- 渲染 ----------------
-    public void Render(Game.Foundation.Gui.GuiHost h, Canvas c, double alpha) { this.Frame(c, h.StageWidth(), h.StageHeight()); }
+    public void Render(Zan.Game.Foundation.Gui.GuiHost h, Canvas c, double alpha) { this.Frame(c, h.StageWidth(), h.StageHeight()); }
 
     void Frame(Canvas c, int sw, int sh) {
         G.Begin(c, sw, sh);
@@ -1067,7 +1067,7 @@ public class PfApp : IGuiHostLoop {
         }
     }
 
-    public void Stop(Game.Foundation.Gui.GuiHost h) { if (this.tour == null) { this.prof.Save(); } }
+    public void Stop(Zan.Game.Foundation.Gui.GuiHost h) { if (this.tour == null) { this.prof.Save(); } }
 
     // ---------------- 巡演截图 ----------------
     void Shot(string n) {
@@ -1085,7 +1085,7 @@ public class PfApp : IGuiHostLoop {
         this.camX = this.CamTargetX(); this.camY = this.CamTargetY();
         this.toastT = 0;
     }
-    void Tour(Game.Foundation.Gui.GuiHost h, double dt) {
+    void Tour(Zan.Game.Foundation.Gui.GuiHost h, double dt) {
         this.tin.ClearEdges();
         this.tourWait = this.tourWait - dt;
         if (this.tourWait > 0) { return; }
@@ -1167,7 +1167,7 @@ public class PfMain {
             return;
         }
         PfApp.InitLang();
-        Game.Foundation.Gui.GuiHost host = new Game.Foundation.Gui.GuiHost(Tr.T("game.title", "跃迁山谷"), 1280, 720, 16);
+        Zan.Game.Foundation.Gui.GuiHost host = new Zan.Game.Foundation.Gui.GuiHost(Tr.T("game.title", "跃迁山谷"), 1280, 720, 16);
         host.Run(new PfApp());
     }
 }
