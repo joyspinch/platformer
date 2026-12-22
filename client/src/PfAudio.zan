@@ -24,11 +24,14 @@ public class Snd {
     static double lastShardT; static int shardStep;
 
     public static void Init() {
+        Snd.Shutdown();
         if (Environment.GetEnvironmentVariable("KIT_MUTE") == "1") { Snd.muted = true; return; }
         if (!Audio.Open()) { return; }
+        bool ready = false;
+        try {
         Snd.rng = new KRng(777);
         string dir = Path.Combine(Path.GetTempPath(), "zan-platformer-sfx-v3");
-        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
+        if (!Directory.Exists(dir)) { Directory.CreateDirectoryRecursive(dir); }
         Snd.sJump = Snd.Make(dir, "jump", Snd.Sweep(330, 720, 0.13, 0.32, 1));
         Snd.sLand = Snd.Make(dir, "land", Snd.Thud(90, 0.12, 0.5));
         Snd.sBlink = Snd.Make(dir, "blink", Snd.Whoosh());
@@ -62,6 +65,41 @@ public class Snd {
         Snd.musicA = Snd.Make(dir, "music-menu", Snd.Song(0));
         Snd.musicB = Snd.Make(dir, "music-play", Snd.Song(1));
         Snd.ok = true;
+        ready = true;
+        } finally {
+            if (!ready) { Snd.Shutdown(); }
+        }
+    }
+
+    static void CloseClip(ref AudioClip c) {
+        if (c != null) { c.Close(); c = null; }
+    }
+
+    static void CloseList(ref List<AudioClip> xs) {
+        if (xs != null) {
+            for (int i = 0; i < xs.Count; i = i + 1) {
+                AudioClip c = xs[i];
+                if (c != null) { c.Close(); }
+            }
+            xs.Clear();
+            xs = null;
+        }
+    }
+
+    public static void Shutdown() {
+        Snd.ok = false;
+        Snd.playing = -1;
+        if (Snd.voice != null) { Snd.voice.Stop(); Snd.voice = null; }
+        Snd.CloseClip(ref Snd.sJump); Snd.CloseClip(ref Snd.sLand); Snd.CloseClip(ref Snd.sBlink); Snd.CloseClip(ref Snd.sStomp);
+        Snd.CloseClip(ref Snd.sStar); Snd.CloseClip(ref Snd.sSpring); Snd.CloseClip(ref Snd.sPound); Snd.CloseClip(ref Snd.sBreak);
+        Snd.CloseClip(ref Snd.sDie); Snd.CloseClip(ref Snd.sRespawn); Snd.CloseClip(ref Snd.sCheck); Snd.CloseClip(ref Snd.sGoal); Snd.CloseClip(ref Snd.sButton);
+        Snd.CloseClip(ref Snd.sRefresh); Snd.CloseClip(ref Snd.sRank);
+        Snd.CloseClip(ref Snd.musicA); Snd.CloseClip(ref Snd.musicB); Snd.CloseClip(ref Snd.musicC);
+        Snd.CloseClip(ref Snd.sFlip); Snd.CloseClip(ref Snd.sSwitch); Snd.CloseClip(ref Snd.sGate); Snd.CloseClip(ref Snd.sMemory);
+        Snd.CloseClip(ref Snd.sBossHit); Snd.CloseClip(ref Snd.sBossDown); Snd.CloseClip(ref Snd.sAch); Snd.CloseClip(ref Snd.sShot); Snd.CloseClip(ref Snd.sTick);
+        Snd.CloseList(ref Snd.shardNotes);
+        Snd.CloseList(ref Snd.slashNotes);
+        if (Audio.IsOpen()) { Audio.StopAll(); Audio.Close(); }
     }
 
     static AudioClip Make(string dir, string name, float[] pcm) {

@@ -32,7 +32,16 @@ public class PfApp : IGuiHostLoop {
     int tutStep; double tutT; bool tutOn; double tutX0;
     string tour; int tourStep; double tourWait; PInput tin;
 
-    public void Start(Zan.Game.Foundation.Gui.GuiHost h) { this.Init(); KitWin.Init(h, "zan-platformer"); }
+    public void Start(Zan.Game.Foundation.Gui.GuiHost h) {
+        bool ready = false;
+        this.Init();
+        try {
+            KitWin.Init(h, "zan-platformer");
+            ready = true;
+        } finally {
+            if (!ready) { Snap.Close(); Snd.Shutdown(); }
+        }
+    }
     static bool langReady;
     public static void InitLang() {
         if (PfApp.langReady) { return; }
@@ -41,6 +50,8 @@ public class PfApp : IGuiHostLoop {
         Tr.Init("zan-platformer");
     }
     public void Init() {
+        bool ready = false;
+        try {
         if (Environment.GetEnvironmentVariable("KIT_GPU") != "1") { Canvas.SetBackend(0); }
         PfApp.InitLang();
         this.tour = Environment.GetEnvironmentVariable("PF_TOUR");
@@ -57,6 +68,10 @@ public class PfApp : IGuiHostLoop {
         this.ghosts = new List<Ghost>();
         this.achQ = new List<int>();
         this.screen = Tr.NeedsPick() ? SLang : STitle;
+        ready = true;
+        } finally {
+            if (!ready) { Snap.Close(); Snd.Shutdown(); }
+        }
     }
 
     void FakeProgress() {
@@ -1067,7 +1082,14 @@ public class PfApp : IGuiHostLoop {
         }
     }
 
-    public void Stop(Zan.Game.Foundation.Gui.GuiHost h) { if (this.tour == null) { this.prof.Save(); } }
+    public void Stop(Zan.Game.Foundation.Gui.GuiHost h) {
+        try {
+            if (this.tour == null && this.prof != null) { this.prof.Save(); }
+        } finally {
+            Snap.Close();
+            Snd.Shutdown();
+        }
+    }
 
     // ---------------- 巡演截图 ----------------
     void Shot(string n) {
@@ -1161,9 +1183,13 @@ public class PfMain {
         if (Environment.GetEnvironmentVariable("PF_TOUR") != null && Environment.GetEnvironmentVariable("PF_TOUR") != "" && Environment.GetEnvironmentVariable("PF_WINDOW") != "1") {
             PfApp app = new PfApp();
             app.headless = true;
-            app.Init();
-            int guard = 0;
-            while (!app.stopped && guard < 200000) { app.Step(null, 1.0 / 60.0); guard = guard + 1; }
+            try {
+                app.Init();
+                int guard = 0;
+                while (!app.stopped && guard < 200000) { app.Step(null, 1.0 / 60.0); guard = guard + 1; }
+            } finally {
+                app.Stop(null);
+            }
             return;
         }
         PfApp.InitLang();
